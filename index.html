@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitQuest RPG</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @keyframes slideDown {
+            from { transform: translateY(-100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-animate {
+            animation: slideDown 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col relative">
+
+    <!-- КОНТЕЙНЕР ДЛЯ СПОВІЩЕНЬ (ТОСТІВ) ЗВЕРХУ -->
+    <div id="toast-container" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-md px-4 pointer-events-none"></div>
+
+    <!-- МОДАЛЬНЕ ВІКНО АВТЕНТИФІКАЦІЇ (GOOGLE + ПОШТА З 6-ЗНАЧНИМ КОДОМ) -->
+    <div id="auth-modal" class="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-800 p-6 rounded-2xl max-w-md w-full border border-slate-700 shadow-2xl">
+            <div class="text-center mb-5">
+                <h2 class="text-2xl font-extrabold text-emerald-400">FIT<span class="text-white">QUEST</span> ВХІД</h2>
+                <p class="text-slate-400 text-xs mt-1">Увійди через Google або підтвердь пошту 6-значним кодом</p>
+            </div>
+
+            <!-- Вхід через Google -->
+            <button onclick="App.signInWithGoogle()" type="button" class="w-full bg-white hover:bg-slate-100 text-slate-900 font-bold py-3 px-4 rounded-xl transition cursor-pointer flex items-center justify-center gap-2.5 shadow mb-4">
+                <svg class="w-5 h-5" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.54-1.14 2.85-2.4 3.72v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.21z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                </svg>
+                <span>Увійти через Google</span>
+            </button>
+
+            <div class="relative flex items-center my-4">
+                <div class="flex-grow border-t border-slate-700"></div>
+                <span class="px-3 text-[11px] uppercase tracking-wider text-slate-400">або за поштою</span>
+                <div class="flex-grow border-t border-slate-700"></div>
+            </div>
+
+            <!-- Перемикач режиму пошти -->
+            <div class="grid grid-cols-2 gap-2 bg-slate-900 p-1 rounded-xl mb-4 border border-slate-700 text-xs font-bold">
+                <button id="auth-mode-signup" onclick="App.setAuthMode('signup')" type="button" class="py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition">Реєстрація</button>
+                <button id="auth-mode-otp" onclick="App.setAuthMode('otp')" type="button" class="py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition">Вхід за кодом</button>
+            </div>
+
+            <!-- Крок 1: Ввід пошти (та пароля для реєстрації) -->
+            <div id="auth-email-step" class="space-y-3">
+                <div>
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">Електронна пошта</label>
+                    <input id="auth-email-input" type="email" placeholder="hero@example.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div id="auth-password-group">
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">Пароль (мін. 6 символів)</label>
+                    <input id="auth-password-input" type="password" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <button id="auth-send-code-btn" onclick="App.sendEmailCode()" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg">
+                    Надіслати код на пошту
+                </button>
+            </div>
+
+            <!-- Крок 2: Ввід 6-значного OTP-коду -->
+            <div id="auth-otp-step" class="space-y-3 hidden">
+                <p id="auth-otp-hint" class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl">
+                    Ми надіслали 6-значний код підтвердження на вашу пошту.
+                </p>
+                <div>
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">6-значний код підтвердження</label>
+                    <input id="auth-otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-lg font-extrabold tracking-widest text-emerald-400 focus:outline-none focus:border-emerald-500">
+                </div>
+                <button onclick="App.verifyEmailOtp()" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg">
+                    Підтвердити код та увійти
+                </button>
+                <div class="flex justify-between items-center text-xs pt-1">
+                    <button onclick="App.backToEmailStep()" type="button" class="text-slate-400 hover:text-slate-200 cursor-pointer">⬅️ Змінити пошту</button>
+                    <button onclick="App.sendEmailCode()" type="button" class="text-emerald-400 hover:text-emerald-300 cursor-pointer">Надіслати ще раз</button>
+                </div>
+            </div>
+
+            <p id="auth-status-msg" class="text-xs text-center mt-3 min-h-[1.25rem] text-rose-400"></p>
+        </div>
+    </div>
+
+    <!-- ПОЧАТКОВЕ МОДАЛЬНЕ ВІКНО: Рівень тренувань -->
+    <div id="level-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center z-40 p-4 hidden">
+        <div class="bg-slate-800 p-6 rounded-2xl max-w-md w-full border border-slate-700 text-center shadow-2xl">
+            <h2 class="text-2xl font-bold mb-4 text-emerald-400">Обери свій рівень тренувань</h2>
+            <p class="text-slate-400 mb-6 text-sm">Це вплине на кількість підходів та повторень у твоїх квестах.</p>
+            <div class="flex flex-col gap-3">
+                <button onclick="App.setTrainingLevel('Новачок')" class="bg-slate-700 hover:bg-emerald-600 p-3.5 rounded-xl transition font-medium cursor-pointer">🌱 Новачок (Тільки починаю шлях)</button>
+                <button onclick="App.setTrainingLevel('Щось знаю')" class="bg-slate-700 hover:bg-emerald-600 p-3.5 rounded-xl transition font-medium cursor-pointer">⚡ Щось знаю (Маю базу)</button>
+                <button onclick="App.setTrainingLevel('Майстер')" class="bg-slate-700 hover:bg-emerald-600 p-3.5 rounded-xl transition font-medium cursor-pointer">🔥 Майстер (Хардкорний атлет)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ВЕРХНЄ МЕНЮ -->
+    <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center flex-wrap gap-3">
+            <h1 class="text-xl font-extrabold text-emerald-400 tracking-wider">FIT<span class="text-white">QUEST</span></h1>
+            
+            <nav class="flex gap-2 sm:gap-4 text-sm font-semibold items-center">
+                <button onclick="App.switchTab('home')" id="nav-home" class="nav-btn text-emerald-400 hover:text-emerald-300 transition cursor-pointer">Головна</button>
+                <button onclick="App.switchTab('achievements')" id="nav-achievements" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Досягнення</button>
+                <button onclick="App.switchTab('progress')" id="nav-progress" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Прогрес</button>
+                <button onclick="App.switchTab('character')" id="nav-character" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Персонаж</button>
+            </nav>
+
+            <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 bg-slate-900/90 border border-amber-500/30 px-3 py-1.5 rounded-xl shadow">
+                    <span class="text-base">🔥</span>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-wider leading-none">Днів поспіль</span>
+                        <span id="streak-counter" class="text-sm font-extrabold text-amber-400 leading-tight">1</span>
+                    </div>
+                </div>
+
+                <div id="user-auth-badge" class="hidden items-center gap-2 bg-slate-900/90 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+                    <span id="user-email-label" class="text-slate-300 max-w-[130px] truncate font-medium"></span>
+                    <button onclick="App.signOut()" title="Вийти з акаунта" class="text-rose-400 hover:text-rose-300 font-bold cursor-pointer">Вийти</button>
+                </div>
+
+                <button id="open-auth-btn" onclick="App.openAuthModal()" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-3 py-2 rounded-xl text-xs transition cursor-pointer">
+                    Увійти
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ОСНОВНИЙ КОНТЕЙНЕР -->
+    <main class="max-w-4xl mx-auto px-4 py-6 flex-grow w-full">
+
+        <!-- ВКЛАДКА 1: ГОЛОВНА -->
+        <section id="tab-home" class="tab-content">
+            <div class="bg-slate-800 border border-slate-700 p-5 rounded-2xl mb-6 shadow-lg">
+                <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                            📊 Сьогоднішній рейтинг білдів
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">+10 балів нараховується за кожну виконану вправу</p>
+                    </div>
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-xl text-xs font-bold text-emerald-400">
+                        Сьогодні набрано: <span id="today-total-points">0</span> балів
+                    </div>
+                </div>
+
+                <div id="today-rating-chart" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3"></div>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-xl">
+                <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-100">🏋️ Оберіть м'язову групу</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Клацніть на категорію, щоб переглянути тренажери та скласти квест</p>
+                    </div>
+                </div>
+                
+                <div id="home-categories-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4"></div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА: ВИБІР ТРЕНАЖЕРІВ КОНКРЕТНОЇ КАТЕГОРІЇ -->
+        <section id="tab-category-machines" class="tab-content hidden">
+            <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <button onclick="App.switchTab('home')" class="bg-slate-800 border border-slate-700 hover:border-emerald-500 text-slate-300 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer flex items-center gap-2">
+                    ⬅️ Назад до категорій
+                </button>
+                <h2 id="category-machines-title" class="text-xl font-bold text-emerald-400">Категорія</h2>
+            </div>
+            
+            <p class="text-slate-400 text-sm mb-4">Відзначте прапорцями тренажери, які хочете додати до квесту:</p>
+            
+            <div id="category-machines-list" class="space-y-2.5 mb-6"></div>
+
+            <div class="flex gap-3">
+                <button onclick="App.switchTab('home')" class="w-1/3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold py-3.5 rounded-xl transition cursor-pointer text-center">
+                    ⬅️ Назад
+                </button>
+                <button onclick="App.generateWorkoutPlan()" class="w-2/3 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3.5 rounded-xl transition cursor-pointer text-center shadow-lg">
+                    🚀 Сформувати вправи з обраного
+                </button>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА: ПОПЕРЕДНІЙ ПЕРЕГЛЯД ВПРАВ -->
+        <section id="tab-exercises" class="tab-content hidden">
+            <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+                <button onclick="App.switchTab('home')" class="bg-slate-800 border border-slate-700 hover:border-emerald-500 text-slate-300 px-4 py-2 rounded-xl text-sm font-medium transition cursor-pointer flex items-center gap-2">
+                    ⬅️ Назад до категорій
+                </button>
+                <h2 class="text-xl font-bold text-emerald-400">План тренування</h2>
+            </div>
+            
+            <p class="text-slate-400 text-sm mb-6">Персональний список вправ під обрані тренажери та рівень (<span id="exercises-level-badge" class="text-emerald-400 font-semibold"></span>):</p>
+            
+            <div id="exercises-list-container" class="space-y-3 mb-6"></div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button onclick="App.switchTab('home')" class="sm:w-1/3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold py-3.5 rounded-xl transition cursor-pointer text-center">
+                    ⬅️ Назад до категорій
+                </button>
+                <button onclick="App.startActiveWorkout()" class="sm:w-2/3 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3.5 rounded-xl transition cursor-pointer text-center shadow-lg">
+                    🚀 Розпочати тренування
+                </button>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА: АКТИВНЕ ПОКРОКОВЕ ТРЕНУВАННЯ -->
+        <section id="tab-active-workout" class="tab-content hidden">
+            <div class="max-w-xl mx-auto bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-xl">
+                <div class="flex justify-between items-center mb-6">
+                    <span id="workout-progress-counter" class="text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded-full">Вправа 1 з 4</span>
+                    <span id="workout-category-tag" class="text-xs text-slate-400 font-medium">Загальний зал</span>
+                </div>
+
+                <div class="mb-6">
+                    <span id="active-machine-name" class="text-xs text-slate-400 bg-slate-900 px-3 py-1 rounded border border-slate-700">Тренажер</span>
+                    <h3 id="active-exercise-name" class="text-2xl font-extrabold text-slate-100 mt-2">Назва вправи</h3>
+                    <p id="active-exercise-desc" class="text-sm text-slate-400 mt-1">Опис вправи</p>
+                </div>
+
+                <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl mb-6 flex items-center justify-between">
+                    <span class="text-sm text-slate-300 font-medium">Рекомендоване навантаження:</span>
+                    <span id="active-exercise-sets" class="text-sm font-bold text-emerald-400">3 підходи x 12 повторень</span>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">📝 Особисті нотатки (робоча вага, відчуття):</label>
+                    <textarea id="exercise-note-input" oninput="App.saveCurrentNote()" placeholder="Наприклад: Брав вагу 50 кг, легко йшло..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition resize-none h-24"></textarea>
+                    <p class="text-[11px] text-slate-500 mt-1">Зберігається автоматично у пам'яті браузера.</p>
+                </div>
+
+                <div class="flex gap-3">
+                    <button id="prev-exercise-btn" onclick="App.prevExercise()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-3 px-5 rounded-xl transition cursor-pointer">
+                        ⬅️ Назад
+                    </button>
+                    <button id="next-exercise-btn" onclick="App.nextExercise()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg text-center">
+                        Далі (+10 балів) ➡️
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 2: ДОСЯГНЕННЯ -->
+        <section id="tab-achievements" class="tab-content hidden">
+            <div class="mb-4 flex justify-between items-center">
+                <h2 class="text-2xl font-bold">Досягнення (<span id="achievements-count">0</span>/<span id="achievements-total">40</span>)</h2>
+                <span class="text-xs text-slate-400">Виконуй завдання у залі, щоб відкривати нові</span>
+            </div>
+            
+            <div class="space-y-4 max-h-[520px] overflow-y-auto pr-2" id="achievements-list"></div>
+        </section>
+
+        <!-- ВКЛАДКА 3: ПРОГРЕС -->
+        <section id="tab-progress" class="tab-content hidden">
+            <h2 class="text-2xl font-bold mb-4">Аналітика тренувань</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-slate-800 border border-slate-700 p-5 rounded-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-300">Сьогоднішня активність</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">Виконано від норми за день</p>
+                    </div>
+                    <div class="my-6 flex items-center justify-center">
+                        <div class="relative w-28 h-28 flex items-center justify-center rounded-full bg-slate-900 border-4 border-emerald-500/20">
+                            <div class="absolute inset-0 rounded-full border-4 border-emerald-500 border-t-transparent animate-spin" style="animation-duration: 8s;"></div>
+                            <span class="text-2xl font-extrabold text-emerald-400">85%</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-center text-slate-400 bg-slate-900/60 py-2 rounded-lg">Спалено: ~650 ккал | 48 хв</p>
+                </div>
+
+                <div class="bg-slate-800 border border-slate-700 p-5 rounded-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-300">Тижневий прогрес</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">Ціль: 4 тренування на тиждень</p>
+                    </div>
+                    <div class="h-32 bg-slate-900 rounded-lg flex items-end justify-between p-3 border border-slate-800 my-2">
+                        <div class="flex flex-col items-center gap-1 w-8"><div class="w-full bg-emerald-500 rounded-t h-full"></div><span class="text-[10px] text-slate-400">Пн</span></div>
+                        <div class="flex flex-col items-center gap-1 w-8"><div class="w-full bg-slate-700 rounded-t h-1/4"></div><span class="text-[10px] text-slate-400">Вт</span></div>
+                        <div class="flex flex-col items-center gap-1 w-8"><div class="w-full bg-emerald-500 rounded-t h-4/5"></div><span class="text-[10px] text-slate-400">Ср</span></div>
+                        <div class="flex flex-col items-center gap-1 w-8"><div class="w-full bg-slate-700 rounded-t h-1/6"></div><span class="text-[10px] text-slate-400">Чт</span></div>
+                        <div class="flex flex-col items-center gap-1 w-8"><div class="w-full bg-emerald-500 rounded-t h-3/4"></div><span class="text-[10px] text-slate-400">Пт</span></div>
+                    </div>
+                    <p class="text-xs text-center text-emerald-400 font-medium bg-slate-900/60 py-2 rounded-lg">3 з 4 тренувань виконано</p>
+                </div>
+
+                <div class="bg-slate-800 border border-slate-700 p-5 rounded-xl flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-300">Місячна стабільність</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">Активність по тижнях</p>
+                    </div>
+                    <div class="space-y-2.5 my-4">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-400">Тиждень 1</span><span class="text-emerald-400 font-bold">100%</span></div>
+                            <div class="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full rounded-full" style="width: 100%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-400">Тиждень 2</span><span class="text-emerald-400 font-bold">75%</span></div>
+                            <div class="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full rounded-full" style="width: 75%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-400">Тиждень 3</span><span class="text-emerald-400 font-bold">90%</span></div>
+                            <div class="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full rounded-full" style="width: 90%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-slate-400">Тиждень 4 (поточний)</span><span class="text-emerald-400 font-bold">60%</span></div>
+                            <div class="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full rounded-full" style="width: 60%"></div></div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-center text-slate-400 bg-slate-900/60 py-2 rounded-lg">Середній показник: 81%</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 4: ПЕРСОНАЖ ТА МАГАЗИН -->
+        <section id="tab-character" class="tab-content hidden">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl flex flex-col items-center justify-center relative">
+                    <div class="absolute top-4 left-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-3.5 py-1 rounded-full text-xs font-bold shadow">
+                        XP: <span id="xp-counter">350</span>
+                    </div>
+                    
+                    <button onclick="App.openGenderModal()" class="absolute top-4 right-4 bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1 rounded-lg text-xs font-medium transition cursor-pointer">
+                        Змінити стать ⚙️
+                    </button>
+                    
+                    <div class="w-52 h-64 bg-slate-950 border-2 border-slate-700 rounded-2xl flex items-center justify-center relative overflow-hidden my-2 shadow-2xl">
+                        <canvas id="pixel-character-canvas" width="160" height="200" class="w-44 h-56"></canvas>
+                    </div>
+                    
+                    <p id="char-gender-display" class="text-sm font-semibold text-slate-300 mt-2">Персонаж: Не обрано</p>
+                    <p id="char-tier-display" class="text-xs text-amber-400 mt-0.5">Форма: Рівень 1 (0-49 XP)</p>
+                    <p id="char-pose-display" class="text-xs text-emerald-400 mt-0.5">Стійка: Звичайна</p>
+                </div>
+
+                <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl flex flex-col">
+                    <h3 class="text-lg font-bold mb-4">Магазин спорядження та ефектів (<span id="shop-total-count">51</span>)</h3>
+                    <div class="space-y-3 flex-grow overflow-y-auto max-h-80 pr-1" id="shop-items-container"></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- МОДАЛЬНЕ ВІКНО: Вибір статі персонажа -->
+    <div id="gender-modal" class="fixed inset-0 bg-black/85 flex items-center justify-center z-40 p-4 hidden">
+        <div class="bg-slate-800 p-6 rounded-2xl max-w-sm w-full border border-slate-700 text-center shadow-2xl">
+            <h3 class="text-xl font-bold mb-3 text-emerald-400">Створення аватара</h3>
+            <p class="text-slate-400 text-sm mb-6">Обери стать твого персонажа:</p>
+            <div class="flex gap-3">
+                <button onclick="App.setGender('Чоловічий')" class="flex-1 bg-slate-700 hover:bg-emerald-600 py-3 rounded-xl font-medium transition cursor-pointer">👨 Чоловічий</button>
+                <button onclick="App.setGender('Жіночий')" class="flex-1 bg-slate-700 hover:bg-emerald-600 py-3 rounded-xl font-medium transition cursor-pointer">👩 Жіночий</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ІНІЦІАЛІЗАЦІЯ SUPABASE
+        const SUPABASE_URL = "https://hfohtupaixhiklurcsqq.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_pjLkGqL3nlhtSLhAoY_MjQ_kjCU3dgY";
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // 1. МОДУЛЬ ДАНИХ (GymData)
+        const GymData = {
+            categoriesList: ["Ноги", "Руки", "Спина", "Кор", "Постава", "Мобільність"],
+            categoryIcons: { "Ноги": "🦵", "Руки": "💪", "Спина": "🛡️", "Кор": "🧱", "Постава": "🧍‍♂️", "Мобільність": "🤸‍♂️" },
+            categoryColors: { "Ноги": "bg-emerald-500", "Руки": "bg-sky-500", "Спина": "bg-indigo-500", "Кор": "bg-amber-500", "Постава": "bg-rose-500", "Мобільність": "bg-teal-400" },
+            shopItems: [
+                { id: 'headband', name: '🎽 Шкіряна пов\'язка', desc: 'Проста пов\'язка на голову', cost: 20 },
+                { id: 'cap', name: '🧢 Спортивна кепка', desc: 'Захищає від яскравого світла у залі', cost: 35 },
+                { id: 'socks', name: '🧦 Шкарпетки з вогниками', desc: 'Додають +5 до швидкості бігу', cost: 50 },
+                { id: 'wristbands', name: '🧵 Напульсники новачка', desc: 'Фіксують зап\'ястя при жимі', cost: 60 },
+                { id: 'helmet', name: '🛡️ Лицарський Шолом', desc: 'Захист голови з металевим гребенем', cost: 75 },
+                { id: 'gloves', name: '🧤 Рукавички для фітнесу', desc: 'Захищають від мозолів на долонях', cost: 90 },
+                { id: 'boots', name: '🥾 Бойові Чоботи', desc: 'Посилені латні чоботи', cost: 100 },
+                { id: 'belt', name: '🥋 Пояс важкоатлета', desc: 'Підтримка попереку під час присідань', cost: 120 },
+                { id: 'armor', name: '🛡️ Сталева Броня', desc: 'Нагрудник із золотою окантовкою', cost: 150 },
+                { id: 'kneepads', name: '🦵 Наколінники атлета', desc: 'Зберігають суглоби здоровими', cost: 175 },
+                { id: 'poseBodybuilder', name: '⚡ Поза: Культурист', desc: 'Підняті руки з демонстрацією біцепса', cost: 200 },
+                { id: 'rashguard', name: '👕 Компресійний реглан', desc: 'Тримає м\'язи в тонусі', cost: 220 },
+                { id: 'cape', name: '🔥 Епічний Плащ', desc: 'Червоний плащ чемпіона залу', cost: 250 },
+                { id: 'goldBands', name: '🌟 Золоті напульсники', desc: 'Виглядають стильно та дорого', cost: 280 },
+                { id: 'titanBelt', name: '🦾 Титановий пояс', desc: 'Для максимальних робочих ваг', cost: 320 },
+                { id: 'berserkHelm', name: '🪖 Шолом берсерка', desc: 'Для найінтенсивніших тренувань', cost: 350 },
+                { id: 'mirrorGlasses', name: '🕶️ Дзеркальні окуляри', desc: 'Щоб милуватися собою у дзеркало залу', cost: 390 },
+                { id: 'champShoes', name: '👟 Кросівки чемпіона', desc: 'Максимальне зчеплення з підлогою', cost: 430 },
+                { id: 'dragonArmor', name: '🐉 Драконяча броня', desc: 'Викувана у вогні мотивації', cost: 480 },
+                { id: 'poseSuperhero', name: '🦸 Поза: Супергерой', desc: 'Впевнена стійка з руками в боки', cost: 520 },
+                { id: 'invisibleCape', name: '💨 Плащ невидимості', desc: 'Ніхто не помітить, як ти втомився', cost: 580 },
+                { id: 'energyAura', name: '✨ Енергетична аура', desc: 'Світиться під час підходу', cost: 640 },
+                { id: 'crown', name: '👑 Корона переможця', desc: 'Для справжнього короля чи королеви залу', cost: 700 },
+                { id: 'goldCup', name: '🏆 Золотий кубок залу', desc: 'Головний трофей чемпіона', cost: 770 },
+                { id: 'mythicChest', name: '📦 Міфічний нагрудник', desc: 'Легендарне спорядження', cost: 850 },
+                { id: 'dragonClaw', name: '🐾 Клешня дракона', desc: 'Амулет нестримної сили', cost: 930 },
+                { id: 'angelWings', name: '👼 Ангельські крила', desc: 'Відчуття польоту на кардіо', cost: 1020 },
+                { id: 'poseLegend', name: '🌟 Поза: Легенда фітнесу', desc: 'Еталонна фігура атлета', cost: 1120 },
+                { id: 'halo', name: '😇 Німб атлета', desc: 'Святе терпіння на останньому підході', cost: 1230 },
+                { id: 'exosuit', name: '🤖 Екзокостюм майбутнього', desc: 'Технології на службі фітнесу', cost: 1350 },
+                { id: 'spaceHelm', name: '🪐 Космічний шоломофон', desc: 'Тренування галактичного масштабу', cost: 1500 },
+                { id: 'shakerBottle', name: '🥤 Шейкер протеїну', desc: 'Заряджає енергією між сетами', cost: 40 },
+                { id: 'chalkBag', name: '🤍 Мішечок з магнезією', desc: 'Ідеальний хват на турніку та штанзі', cost: 65 },
+                { id: 'smartWatch', name: '⌚ Фітнес-браслет Pro', desc: 'Рахує пульс та спалені калорії', cost: 110 },
+                { id: 'towelGold', name: '🧣 Рушник з золотою вишивкою', desc: 'Атрибут поважного атлета', cost: 135 },
+                { id: 'headphonesANC', name: '🎧 Бездротові навушники', desc: 'Повне занурення у тренування', cost: 185 },
+                { id: 'hoodieOversize', name: '🧥 Оверсайз худі', desc: 'Стильна розминка перед базою', cost: 240 },
+                { id: 'foamRollerGold', name: '🧘 Золотий рол МФР', desc: 'Миттєве розслаблення забитих м\'язів', cost: 295 },
+                { id: 'spartanShield', name: '🛡️ Спартанський щит', desc: 'Захист від ліні та вигорання', cost: 370 },
+                { id: 'lightningAura', name: '⚡ Аура блискавок', desc: 'Іскри вибухової сили навколо тіла', cost: 450 },
+                { id: 'samuraiMask', name: '👹 Маска самурая', desc: 'Непохитна концентрація на техніці', cost: 550 },
+                { id: 'phoenixFeathers', name: '🪶 Перо фенікса', desc: 'Швидке відновлення після важкого дня ніг', cost: 670 },
+                { id: 'cyborgArm', name: '🦾 Біонічний протез-підсилювач', desc: 'Додає +100% до сили хвату', cost: 800 },
+                { id: 'poseZen', name: '🧘‍♂️ Поза: Дзен-майстер', desc: 'Абсолютний баланс тіла та розуму', cost: 900 },
+                { id: 'flameAura', name: '🔥 Вогняна аура', desc: 'Ти буквально гориш на тренуванні', cost: 1100 },
+                { id: 'valkyrieHelm', name: '🪽 Крилатий шолом валькірії', desc: 'Епічний головний убір воїна', cost: 1300 },
+                { id: 'galaxyCape', name: '🌌 Зоряний плащ', desc: 'Зітканий із туманностей космосу', cost: 1650 },
+                { id: 'titanGauntlets', name: '🥊 Рукавиці титана', desc: 'Здатні підняти будь-яку вагу', cost: 1900 },
+                { id: 'thorHammer', name: '🔨 Молот Мйольнір', desc: 'Лише гідний зможе зробити з ним підхід', cost: 2200 },
+                { id: 'demonWings', name: '🦇 Крила темного лорда', desc: 'Грізний вигляд у будь-якому залі', cost: 2700 },
+                { id: 'godlikeAura', name: '☀️ Божественне сяйво Олімпу', desc: 'Найвищий статус у світі FitQuest', cost: 3500 }
+            ],
+            gymDatabase: [
+                { category: "Ноги", machine: "Жим ногами (під кутом / горизонтальний)", exercise: "Жим ногами платформою", desc: "Акцент на квадрицепси та сідничні м'язи" },
+                { category: "Ноги", machine: "Гак-машина", exercise: "Гак-присідання", desc: "Глибоке прицільне опрацювання передньої поверхні стегна" },
+                { category: "Ноги", machine: "Машина Сміта", exercise: "Присідання та випади у машині Сміта", desc: "Контрольована траєкторія без втрати рівноваги" },
+                { category: "Ноги", machine: "Розгинання ніг сидячи", exercise: "Розгинання гомілок сидячи", desc: "Ізоляція квадрицепса" },
+                { category: "Ноги", machine: "Згинання ніг лежачи", exercise: "Згинання ніг лежачи в тренажері", desc: "Ізольоване опрацювання біцепса стегна" },
+                { category: "Ноги", machine: "Згинання ніг сидячи", exercise: "Згинання ніг сидячи", desc: "Акцент на нижню частину біцепса стегна" },
+                { category: "Ноги", machine: "Згинання ніг стоячи", exercise: "Почергове згинання ніг стоячи", desc: "Усунення дисбалансу між лівою та правою ногою" },
+                { category: "Ноги", machine: "Зведення ніг сидячи", exercise: "Зведення стегон у тренажері", desc: "Внутрішня поверхня стегна (привідні м'язи)" },
+                { category: "Ноги", machine: "Розведення ніг сидячи", exercise: "Розведення стегон у тренажері", desc: "Середній та малий сідничні м'язи" },
+                { category: "Ноги", machine: "Тренажер для сідничного містка (Hip Thrust / Glute Drive)", exercise: "Сідничний місток з обтяженням", desc: "Максимальна активація великого сідничного м'яза" },
+                { category: "Ноги", machine: "Multi Hip (маятниковий тренажер для відведення ніг)", exercise: "Махи ногою назад та вбік у Multi Hip", desc: "Формування контуру сідниць та стегон" },
+                { category: "Ноги", machine: "Кросовер (блочний тренажер)", exercise: "Відведення ноги назад із манжетою в нижньому блоці", desc: "Прицільна робота на сідниці" },
+                { category: "Ноги", machine: "Гіперекстензія (для задньої поверхні стегна і сідниць)", exercise: "Гіперекстензія з круглою спиною", desc: "Акцент на біцепс стегна та сідниці" },
+                { category: "Ноги", machine: "Підйом на носки стоячи (тренажер для литок)", exercise: "Підйоми на носки стоячи", desc: "Литковий м'яз (литкові)" },
+                { category: "Ноги", machine: "Підйом на носки сидячи (тренажер для литок)", exercise: "Підйоми на носки сидячи", desc: "Камбалоподібний м'яз гомілки" },
+                { category: "Ноги", machine: "Велотренажер", exercise: "Інтервальний заїзд на велотренажері (10-15 хв)", desc: "Витривалість ніг та кардіо-навантаження" },
+                { category: "Ноги", machine: "Орбітрек (еліптичний тренажер)", exercise: "Робота на орбітреку з високим опором (10-15 хв)", desc: "Комплексне навантаження без ударів по суглобах" },
+                { category: "Ноги", machine: "Степер", exercise: "Підйом сходинками на степері (10 хв)", desc: "Акцент на сідниці та витривалість" },
+                { category: "Ноги", machine: "Бігова доріжка", exercise: "Ходьба під великим кутом нахилу (10-15 хв)", desc: "Прокачування задньої лінії ніг та сідниць" },
+
+                { category: "Руки", machine: "Кросовер (верхній і нижній блок) [Руки]", exercise: "Згинання на біцепс з нижнього блока та розгинання з верхнього", desc: "Постійний натяг м'язів по всій амплітуді" },
+                { category: "Руки", machine: "Лава Скотта (блочна або важільна)", exercise: "Ізольовані згинання рук на лаві Скотта", desc: "Прицільне навантаження на пік біцепса" },
+                { category: "Руки", machine: "Тренажер для згинання рук сидячи (Bicep Curl)", exercise: "Згинання рук у тренажері сидячи", desc: "Безпечна ізоляція біцепса без читингу" },
+                { category: "Руки", machine: "Тренажер для розгинання рук сидячи (Tricep Extension)", exercise: "Розгинання рук у тренажері сидячи", desc: "Опрацювання всіх трьох голівок трицепса" },
+                { category: "Руки", machine: "Гравітрон (підтягування та віджимання на брусах із противагою) [Руки]", exercise: "Віджимання на брусах у гравітроні (вузький хват)", desc: "Базова маса для трицепса з регульованою вагою" },
+                { category: "Руки", machine: "Тренажер для імітації віджимань на брусах (Seated Dip)", exercise: "Жим донизу в тренажері Seated Dip", desc: "Потужне акцентоване навантаження на трицепс" },
+                { category: "Руки", machine: "Блочний тренажер для тяги зверху (для трицепса)", exercise: "Розгинання рук на верхньому блоці з канатом", desc: "Деталізація латеральної головки трицепса" },
+                { category: "Руки", machine: "Тренажер для передпліччя", exercise: "Згинання та розгинання зап'ясть у тренажері", desc: "Сила хвату та об'єм передпліч" },
+
+                { category: "Кор", machine: "Тренажер для скручувань сидячи (Abdominal Crunch)", exercise: "Скручування тулуба в тренажері сидячи", desc: "Прямий м'яз живота з регульованим обтяженням" },
+                { category: "Кор", machine: "Римський стілець (лава для преса)", exercise: "Підйоми корпусу на римському стільці", desc: "Класичне зміцнення верхнього та середнього преса" },
+                { category: "Кор", machine: "Гіперекстензія (пряма та зворотна) [Кор]", exercise: "Зворотна та бокова гіперекстензія", desc: "Зміцнення попереку та косих м'язів живота" },
+                { category: "Кор", machine: "Тренажер для підйому ніг у висі / упорі на ліктях (Капітанський стілець)", exercise: "Підйом колін або прямих ніг у капітанському стільці", desc: "Нижня частина преса та згиначі стегна" },
+                { category: "Кор", machine: "Ротаційний тренажер (Torso Rotation)", exercise: "Повороти корпусу в ротаційному тренажері", desc: "Прицільне опрацювання косих м'язів живота" },
+                { category: "Кор", machine: "Кросовер (для скручувань на колінах та «дроворуба») [Кор]", exercise: "Молитва (скручування на колінах) та вправа «Дроворуб»", desc: "Функціональна сила всього кору" },
+                { category: "Кор", machine: "Тренажер для розгинання спини сидячи (Lower Back) [Кор]", exercise: "Розгинання спини сидячи в тренажері", desc: "Зміцнення глибоких м'язів-стабілізаторів хребта" },
+                { category: "Кор", machine: "Гімнастичний ролик для преса (Ab Wheel)", exercise: "Розкочування з гімнастичним роликом", desc: "Максимальна стабілізація всього м'язового корсета" },
+
+                { category: "Спина", machine: "Вертикальний блок (тяга верхнього блока)", exercise: "Тяга верхнього блока широким хватом до грудей", desc: "Розвиток ширини найширших м'язів спини" },
+                { category: "Спина", machine: "Горизонтальний блок (тяга нижнього блока сидячи)", exercise: "Тяга горизонтального блока до пояса", desc: "Товщина середини спини та зведення лопаток" },
+                { category: "Спина", machine: "Важільний тренажер для вертикальної тяги (Хаммер)", exercise: "Вертикальна тяга в тренажері Хаммер", desc: "Природна біомеханіка руху для верху спини" },
+                { category: "Спина", machine: "Важільний тренажер для горизонтальної тяги (Seated Row)", exercise: "Горизонтальна тяга з упором у груди", desc: "Ізоляція спини без навантаження на поперек" },
+                { category: "Спина", machine: "Тренажер Т-гриф", exercise: "Тяга Т-грифа в нахилі", desc: "Базова вправа для маси найширших та ромбоподібних м'язів" },
+                { category: "Спина", machine: "Гравітрон (підтягування з противагою) [Спина]", exercise: "Підтягування широким хватом у гравітроні", desc: "Ідеальна техніка підтягувань із контролем ваги" },
+                { category: "Спина", machine: "Кросовер (пуловер з верхнього блока) [Спина]", exercise: "Пуловер прямими руками у верхньому блоці", desc: "Розтягнення та скорочення найширших м'язів" },
+                { category: "Спина", machine: "Тренажер «Зворотний метелик» (Reverse Pec Deck) [Спина]", exercise: "Зворотні розведення в тренажері Pec Deck", desc: "Задні дельти, трапеції та ромбоподібні м'язи" },
+                { category: "Спина", machine: "Гіперекстензія (класична) [Спина]", exercise: "Класична гіперекстензія з рівною спиною", desc: "М'язи-випрямлячі хребта" },
+                { category: "Спина", machine: "Пуловер-машина (Pullover Machine)", exercise: "Пуловер у спеціалізованому тренажері", desc: "Ізольоване пропрацювання найширших без участі біцепса" },
+
+                { category: "Постава", machine: "Тренажер «Зворотний метелик» [Постава]", exercise: "Зведення лопаток у «Зворотному метелику»", desc: "Усунення сутулості та зміцнення задніх дельт" },
+                { category: "Постава", machine: "Горизонтальний блок (з паузою) [Постава]", exercise: "Тяга нижнього блока з паузою при зведенні лопаток", desc: "Формування звички тримати плечі розправленими" },
+                { category: "Постава", machine: "Вертикальний блок (з прогином) [Постава]", exercise: "Тяга верхнього блока до грудей із прогином у грудному відділі", desc: "Розкриття грудної клітки" },
+                { category: "Постава", machine: "Кросовер (Face Pull та зовнішня ротація)", exercise: "Тяга каната до обличчя (Face Pull) та зовнішня ротація", desc: "Здоров'я ротаторної манжети плеча та рівна спина" },
+                { category: "Постава", machine: "Веслувальний тренажер (Rowing Machine)", exercise: "Веслування з акцентом на рівну спину (5-10 хв)", desc: "Координація та витривалість усіх м'язів спини" },
+
+                { category: "Мобільність", machine: "Стретчинг-тренажер (Stretch Trainer)", exercise: "Комплексна розтяжка спини, плечей та ніг", desc: "Безпечне зняття м'язових затисків" },
+                { category: "Мобільність", machine: "Шведська стінка", exercise: "Вис на шведській стінці та глибокі нахили з опорою", desc: "Витягування хребта та розтяжка грудних м'язів" },
+                { category: "Мобільність", machine: "Інверсійний стіл", exercise: "Плавний нахил на інверсійному столі (2-3 хв)", desc: "Декомпресія міжхребцевих дисків" },
+                { category: "Мобільність", machine: "Петлі TRX", exercise: "Глибокі присідання та розкриття грудного відділу з TRX", desc: "Динамічна гнучкість усього тіла" },
+                { category: "Мобільність", machine: "Масажний рол (Foam Roller) та м'ячі МФР", exercise: "Прокатування спини, стегон та стоп на ролі та м'ячах", desc: "Розслаблення фасцій та швидке відновлення" }
+            ],
+            achievementsData: [
+                { id: 1, title: "Перший крок", desc: "Виконай своє перше тренування у залі", status: "У процесі" },
+                { id: 2, title: "Залізна дисципліна", desc: "Тренуйся 3 дні поспіль без пропускань", status: "У процесі" },
+                { id: 3, title: "Важкий старт", desc: "Підніми загальну тоннажність 1000 кг за тиждень", status: "У процесі" },
+                { id: 4, title: "Володар заліза", desc: "Придбай перше екіпірування у магазині", status: "У процесі" },
+                { id: 5, title: "Майстер ніг", desc: "Заверши 5 квестів на категорію 'Ноги'", status: "У процесі" },
+                { id: 6, title: "Титанові руки", desc: "Виконай усі базові вправи на біцепс та трицепс", status: "У процесі" },
+                { id: 7, title: "Міцна спина", desc: "Зроби повноцінне тренування спини на блоках", status: "У процесі" },
+                { id: 8, title: "Сталевий кор", desc: "Зроби вправи на прес 5 тренувань поспіль", status: "У процесі" },
+                { id: 9, title: "Ідеальна постава", desc: "Виконай комплекс на поставу 3 рази", status: "У процесі" },
+                { id: 10, title: "Гнучкий кіт", desc: "Пройди тренування з мобільності та МФР", status: "У процесі" },
+                { id: 11, title: "Нічний воїн", desc: "Проведи тренування у вечірній час доби", status: "У процесі" },
+                { id: 12, title: "Ранковий птах", desc: "Заверши квест до 9:00 ранку", status: "У процесі" },
+                { id: 13, title: "Колекціонер XP", desc: "Накопич понад 500 віртуальних XP", status: "У процесі" },
+                { id: 14, title: "Власник броні", desc: "Одягни повний комплект захисту на персонажа", status: "У процесі" },
+                { id: 15, title: "Повелитель поз", desc: "Придбай нову стійку в магазині", status: "У процесі" },
+                { id: 16, title: "Кардіо-монтер", desc: "Попрацюй на велотренажері, орбітреку або доріжці", status: "У процесі" },
+                { id: 17, title: "Марафонець", desc: "Заверши 20 тренувань у системі", status: "У процесі" },
+                { id: 18, title: "Експерт залу", desc: "Спробуй тренажери з усіх 6 категорій", status: "У процесі" },
+                { id: 19, title: "Легенда FitQuest", desc: "Досягни 10 рівня персонажа", status: "У процесі" },
+                { id: 20, title: "Бог фітнесу", desc: "Відкрий усі інші 19 досягнень", status: "У процесі" },
+                { id: 21, title: "Тиждень без зупинок", desc: "Підтримуй серію тренувань 7 днів поспіль", status: "У процесі" },
+                { id: 22, title: "Місячний марафон", desc: "Зберігай активність 30 днів поспіль", status: "У процесі" },
+                { id: 23, title: "Нотатник стратега", desc: "Зроби нотатки про робочу вагу у 10 вправах", status: "У процесі" },
+                { id: 24, title: "Енциклопедія фітнесу", desc: "Виконай хоча б раз кожну вправу з бази даних", status: "У процесі" },
+                { id: 25, title: "Повний гардероб", desc: "Придбай 15 предметів у магазині спорядження", status: "У процесі" },
+                { id: 26, title: "Мільйонер XP", desc: "Зароби сумарно 1000 XP за весь час", status: "У процесі" },
+                { id: 27, title: "Ідеальний баланс", desc: "Набери бали у всіх 6 м'язових групах за один день", status: "У процесі" },
+                { id: 28, title: "Скульптор тіла", desc: "Досягни максимальної (мускулистої) форми персонажа", status: "У процесі" },
+                { id: 29, title: "Стайєр", desc: "Проведи на кардіо-тренажерах загалом 2 години", status: "У процесі" },
+                { id: 30, title: "Стрибок вище голови", desc: "Перейди з рівня 'Новачок' на 'Щось знаю'", status: "У процесі" },
+                { id: 31, title: "Шлях майстра", desc: "Заверши 5 тренувань на складності 'Майстер'", status: "У процесі" },
+                { id: 32, title: "Король жиму", desc: "Виконай 15 підходів на груди та руки за тиждень", status: "У процесі" },
+                { id: 33, title: "Залізні литки", desc: "Зроби вправи на гомілки 10 разів", status: "У процесі" },
+                { id: 34, title: "Гіпер-спина", desc: "Виконай 50 повторень гіперекстензії", status: "У процесі" },
+                { id: 35, title: "Адепт TRX", desc: "Заверши 5 тренувань з петлями TRX", status: "У процесі" },
+                { id: 36, title: "Майстер відновлення", desc: "Використовуй рол МФР після 5 тренувань поспіль", status: "У процесі" },
+                { id: 37, title: "Вихідний у залі", desc: "Потренуйся у суботу та неділю", status: "У процесі" },
+                { id: 38, title: "Ранній птах II", desc: "Заверши 10 ранкових тренувань", status: "У процесі" },
+                { id: 39, title: "Незламний дух", desc: "Заверши тренування з 10 або більше вправ за один раз", status: "У процесі" },
+                { id: 40, title: "Абсолютний чемпіон", desc: "Збери всю колекцію спорядження та закрий усі квести", status: "У процесі" }
+            ]
+        };
+
+        // 2. МОДУЛЬ СХОВИЩА ТА СТАНУ (StorageManager)
+        const StorageManager = {
+            getTodayKey() {
+                const d = new Date();
+                return `fitquest_points_${d.getFullYear()}_${d.getMonth() + 1}_${d.getDate()}`;
+            },
+            loadTodayPoints() {
+                const saved = localStorage.getItem(this.getTodayKey());
+                let points = {};
+                GymData.categoriesList.forEach(cat => points[cat] = 0);
+                if (saved) {
+                    try {
+                        const parsed = JSON.parse(saved);
+                        GymData.categoriesList.forEach(cat => {
+                            if (typeof parsed[cat] === "number") points[cat] = parsed[cat];
+                        });
+                    } catch (e) {}
+                }
+                return points;
+            },
+            saveTodayPoints(points) {
+                localStorage.setItem(this.getTodayKey(), JSON.stringify(points));
+            }
+        };
+
+        // 3. МОДУЛЬ ВЕКТОРНОГО ПЕРСОНАЖА (CharacterRenderer)
+        const CharacterRenderer = {
+            draw(canvasId, userGender, equippedItems, userXP) {
+                const canvas = document.getElementById(canvasId);
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                const isFemale = (userGender === 'Жіночий');
+                const cx = 80;
+
+                ctx.fillStyle = "rgba(16, 185, 129, 0.15)";
+                ctx.beginPath();
+                ctx.ellipse(cx, 190, 36, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (equippedItems.cape || equippedItems.galaxyCape) {
+                    ctx.fillStyle = equippedItems.galaxyCape ? "#312e81" : "#dc2626";
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 20, 52);
+                    ctx.lineTo(cx + 20, 52);
+                    ctx.lineTo(cx + 38, 174);
+                    ctx.quadraticCurveTo(cx, 180, cx - 38, 174);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = equippedItems.galaxyCape ? "#1e1b4b" : "#991b1b";
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 20, 52);
+                    ctx.lineTo(cx - 14, 52);
+                    ctx.lineTo(cx - 28, 174);
+                    ctx.lineTo(cx - 38, 174);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 20, 52);
+                    ctx.lineTo(cx + 14, 52);
+                    ctx.lineTo(cx + 28, 174);
+                    ctx.lineTo(cx + 38, 174);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                if (isFemale) {
+                    this.drawFemale(ctx, cx, equippedItems, userXP);
+                } else {
+                    this.drawMale(ctx, cx, equippedItems, userXP);
+                }
+
+                ctx.restore();
+            },
+
+            drawMale(ctx, cx, equipped, userXP) {
+                const skin = "#f5c293";
+                const skinShadow = "#e3a672";
+                const hairColor = "#1c1926";
+                const tankTop = "#de3b4c";
+                const tankShadow = "#c22b3b";
+                const shorts = "#182848";
+                const waistband = "#34496e";
+
+                const totalLevel = Math.floor(userXP / 50) + 1;
+                const visualLevel = Math.min(totalLevel, 100);
+                const muscleTier = (visualLevel - 1) * (9 / 99);
+
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.moveTo(cx - 7, 38);
+                ctx.lineTo(cx + 7, 38);
+                ctx.lineTo(cx + 9, 52);
+                ctx.lineTo(cx - 9, 52);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.ellipse(cx - 11, 29, 2, 4, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx + 11, 29, 2, 4, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 10, 18);
+                ctx.lineTo(cx + 10, 18);
+                ctx.lineTo(cx + 10, 32);
+                ctx.quadraticCurveTo(cx + 9, 41, cx, 42);
+                ctx.quadraticCurveTo(cx - 9, 41, cx - 10, 32);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
+                    this.drawHelmet(ctx, cx, 10);
+                } else {
+                    ctx.fillStyle = hairColor;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 10, 27);
+                    ctx.lineTo(cx - 11, 18);
+                    ctx.quadraticCurveTo(cx - 11, 11, cx - 2, 10);
+                    ctx.lineTo(cx + 9, 12);
+                    ctx.quadraticCurveTo(cx + 13, 13, cx + 11, 18);
+                    ctx.lineTo(cx + 10, 27);
+                    ctx.lineTo(cx + 8, 18);
+                    ctx.quadraticCurveTo(cx, 17, cx - 8, 18);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 16, 124);
+                ctx.lineTo(cx - 4, 124);
+                ctx.lineTo(cx - 5, 150);
+                ctx.quadraticCurveTo(cx - 3, 162, cx - 6, 179);
+                ctx.lineTo(cx - 14, 179);
+                ctx.quadraticCurveTo(cx - 18, 162, cx - 15, 150);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(cx + 4, 124);
+                ctx.lineTo(cx + 16, 124);
+                ctx.lineTo(cx + 15, 150);
+                ctx.quadraticCurveTo(cx + 18, 162, cx + 14, 179);
+                ctx.lineTo(cx + 6, 179);
+                ctx.quadraticCurveTo(cx + 3, 162, cx + 5, 150);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.boots || equipped.champShoes) {
+                    this.drawBoots(ctx, cx, 158, 189, false);
+                } else {
+                    ctx.fillStyle = "#f1f5f9";
+                    ctx.fillRect(cx - 15, 176, 10, 4);
+                    ctx.fillRect(cx + 5, 176, 10, 4);
+                    ctx.fillStyle = "#161b28";
+                    ctx.fillRect(cx - 16, 180, 12, 7);
+                    ctx.fillRect(cx + 4, 180, 12, 7);
+                    ctx.fillStyle = "#cbd5e1";
+                    ctx.fillRect(cx - 16, 187, 12, 2);
+                    ctx.fillRect(cx + 4, 187, 12, 2);
+                }
+
+                ctx.fillStyle = shorts;
+                ctx.beginPath();
+                ctx.moveTo(cx - 18, 95);
+                ctx.lineTo(cx + 18, 95);
+                ctx.lineTo(cx + 20, 128);
+                ctx.lineTo(cx + 2, 128);
+                ctx.lineTo(cx, 112);
+                ctx.lineTo(cx - 2, 128);
+                ctx.lineTo(cx - 20, 128);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = waistband;
+                ctx.fillRect(cx - 18, 92, 36, 4);
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 9, 49);
+                ctx.lineTo(cx + 9, 49);
+                ctx.lineTo(cx + 25 + muscleTier * 0.7, 57);
+                ctx.lineTo(cx + 18, 93);
+                ctx.lineTo(cx - 18, 93);
+                ctx.lineTo(cx - 25 - muscleTier * 0.7, 57);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
+                    this.drawArmor(ctx, cx, 49, 93, false);
+                } else {
+                    ctx.fillStyle = tankTop;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 15, 49);
+                    ctx.lineTo(cx - 8, 49);
+                    ctx.quadraticCurveTo(cx, 63, cx + 8, 49);
+                    ctx.lineTo(cx + 15, 49);
+                    ctx.quadraticCurveTo(cx + 16, 65, cx + 21 + muscleTier * 0.7, 69);
+                    ctx.lineTo(cx + 18, 93);
+                    ctx.quadraticCurveTo(cx, 96, cx - 18, 93);
+                    ctx.lineTo(cx - 21 - muscleTier * 0.7, 69);
+                    ctx.quadraticCurveTo(cx - 16, 65, cx - 15, 49);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = tankShadow;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 16, 67);
+                    ctx.lineTo(cx + 21 + muscleTier * 0.7, 69);
+                    ctx.lineTo(cx + 18, 93);
+                    ctx.lineTo(cx + 14, 93);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
+                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 57, 9 + muscleTier * 0.7, equipped.armor);
+                } else {
+                    ctx.fillStyle = skin;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 23, 56);
+                    ctx.quadraticCurveTo(cx - 31 - muscleTier * 0.7, 62, cx - 30 - muscleTier * 0.7, 74);
+                    ctx.quadraticCurveTo(cx - 33 - muscleTier * 0.7, 85, cx - 30 - muscleTier * 0.7, 104);
+                    ctx.lineTo(cx - 33 - muscleTier * 0.7, 113);
+                    ctx.quadraticCurveTo(cx - 30, 117, cx - 26, 114);
+                    ctx.lineTo(cx - 25, 104);
+                    ctx.quadraticCurveTo(cx - 22, 88, cx - 21, 74);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 23, 56);
+                    ctx.quadraticCurveTo(cx + 31 + muscleTier * 0.7, 62, cx + 30 + muscleTier * 0.7, 74);
+                    ctx.quadraticCurveTo(cx + 33 + muscleTier * 0.7, 85, cx + 30 + muscleTier * 0.7, 104);
+                    ctx.lineTo(cx + 33 + muscleTier * 0.7, 113);
+                    ctx.quadraticCurveTo(cx + 30, 117, cx + 26, 114);
+                    ctx.lineTo(cx + 25, 104);
+                    ctx.quadraticCurveTo(cx + 22, 88, cx + 21, 74);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    if (equipped.armor) {
+                        ctx.fillStyle = "#64748b";
+                        ctx.beginPath();
+                        ctx.arc(cx - 22, 59, 8 + muscleTier * 0.5, Math.PI * 0.8, Math.PI * 2.1);
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(cx + 22, 59, 8 + muscleTier * 0.5, Math.PI * 0.9, Math.PI * 2.2);
+                        ctx.fill();
+                    }
+                }
+            },
+
+            drawFemale(ctx, cx, equipped, userXP) {
+                const skin = "#fca87e";
+                const skinShadow = "#e88b61";
+                const hairMain = "#4a3b35";
+                const hairDark = "#332722";
+                const topWhite = "#f8fafc";
+                const topShadow = "#e2e8f0";
+                const shortsBlack = "#1e222d";
+
+                const totalLevel = Math.floor(userXP / 50) + 1;
+                const visualLevel = Math.min(totalLevel, 100);
+                const muscleTier = (visualLevel - 1) * (9 / 99);
+
+                const tierEl = document.getElementById('char-tier-display');
+                if (tierEl) tierEl.innerText = `Рівень ${totalLevel} (Візуал: ${visualLevel}/100)`;
+
+                const armWidth = 3 + muscleTier * 0.7;
+                const shoulderSpread = 11 + muscleTier * 1.3;
+                const waistWidth = Math.max(7, 10 - muscleTier * 0.35);
+
+                if (!equipped.helmet && !equipped.berserkHelm && !equipped.valkyrieHelm) {
+                    ctx.fillStyle = hairDark;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 6, 17);
+                    ctx.quadraticCurveTo(cx + 22, 10, cx + 30, 26);
+                    ctx.quadraticCurveTo(cx + 36, 35, cx + 41, 32);
+                    ctx.quadraticCurveTo(cx + 34, 45, cx + 20, 40);
+                    ctx.quadraticCurveTo(cx + 12, 37, cx + 9, 26);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = hairMain;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 6, 15);
+                    ctx.quadraticCurveTo(cx + 20, 8, cx + 28, 23);
+                    ctx.quadraticCurveTo(cx + 34, 32, cx + 39, 30);
+                    ctx.quadraticCurveTo(cx + 31, 40, cx + 19, 35);
+                    ctx.quadraticCurveTo(cx + 12, 32, cx + 8, 23);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = "#e11d48";
+                    ctx.beginPath();
+                    ctx.ellipse(cx + 10, 19, 2.5, 3.5, -0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.moveTo(cx - 5, 37);
+                ctx.lineTo(cx + 5, 37);
+                ctx.lineTo(cx + 6 + muscleTier * 0.4, 50);
+                ctx.lineTo(cx - 6 - muscleTier * 0.4, 50);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 9, 18);
+                ctx.lineTo(cx + 9, 18);
+                ctx.lineTo(cx + 8.5, 30);
+                ctx.quadraticCurveTo(cx + 7, 39, cx, 40);
+                ctx.quadraticCurveTo(cx - 7, 39, cx - 8.5, 30);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+                ctx.beginPath();
+                ctx.ellipse(cx - 5.5, 30, 2.3, 1.4, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx + 5.5, 30, 2.3, 1.4, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#291d18";
+                ctx.beginPath();
+                ctx.arc(cx - 4.2, 26, 1.4, 0, Math.PI * 2);
+                ctx.arc(cx + 4.2, 26, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = hairMain;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(cx - 6.2, 23.5);
+                ctx.quadraticCurveTo(cx - 4.2, 22.3, cx - 2.3, 23.5);
+                ctx.moveTo(cx + 2.3, 23.5);
+                ctx.quadraticCurveTo(cx + 4.2, 22.3, cx + 6.2, 23.5);
+                ctx.stroke();
+
+                ctx.fillStyle = "#e11d48";
+                ctx.beginPath();
+                ctx.arc(cx, 33, 2.7, 0, Math.PI);
+                ctx.fill();
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(cx - 1.7, 33, 3.4, 1);
+
+                if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
+                    this.drawHelmet(ctx, cx, 10);
+                } else {
+                    ctx.fillStyle = hairMain;
+                    ctx.beginPath();
+                    ctx.arc(cx, 19, 10.5, Math.PI, 0);
+                    ctx.quadraticCurveTo(cx + 3, 18, cx - 1.5, 21);
+                    ctx.quadraticCurveTo(cx - 6, 19, cx - 10.5, 19);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = skin;
+                const legW = 4 + muscleTier * 0.5;
+                ctx.beginPath();
+                ctx.moveTo(cx - 13, 117);
+                ctx.lineTo(cx - 2, 117);
+                ctx.quadraticCurveTo(cx - 3, 142, cx - 4, 151);
+                ctx.lineTo(cx - 4 - legW, 179);
+                ctx.lineTo(cx - 10 - legW, 179);
+                ctx.lineTo(cx - 11, 151);
+                ctx.quadraticCurveTo(cx - 13, 137, cx - 13, 117);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(cx + 2, 117);
+                ctx.lineTo(cx + 13, 117);
+                ctx.quadraticCurveTo(cx + 13, 137, cx + 11, 151);
+                ctx.lineTo(cx + 10 + legW, 179);
+                ctx.lineTo(cx + 4 + legW, 179);
+                ctx.lineTo(cx + 4, 151);
+                ctx.quadraticCurveTo(cx + 3, 142, cx + 2, 117);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.boots || equipped.champShoes) {
+                    this.drawBoots(ctx, cx, 158, 189, true);
+                } else {
+                    ctx.fillStyle = "#be123c";
+                    ctx.fillRect(cx - 12, 178, 8 + muscleTier * 0.6, 8);
+                    ctx.fillRect(cx + 4, 178, 8 + muscleTier * 0.6, 8);
+                    ctx.fillStyle = "#e2e8f0";
+                    ctx.fillRect(cx - 12, 186, 8 + muscleTier * 0.6, 2);
+                    ctx.fillRect(cx + 4, 186, 8 + muscleTier * 0.6, 2);
+                }
+
+                ctx.fillStyle = shortsBlack;
+                ctx.beginPath();
+                ctx.moveTo(cx - 12, 90);
+                ctx.lineTo(cx + 12, 90);
+                ctx.quadraticCurveTo(cx + 16, 100, cx + 15, 120);
+                ctx.lineTo(cx + 1, 120);
+                ctx.lineTo(cx, 109);
+                ctx.lineTo(cx - 1, 120);
+                ctx.lineTo(cx - 15, 120);
+                ctx.quadraticCurveTo(cx - 16, 100, cx - 12, 90);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
+                    this.drawArmor(ctx, cx, 48, 91, true);
+                } else {
+                    ctx.fillStyle = topWhite;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - shoulderSpread + 3, 48);
+                    ctx.lineTo(cx - 5, 48);
+                    ctx.quadraticCurveTo(cx, 60, cx + 5, 48);
+                    ctx.lineTo(cx + shoulderSpread - 3, 48);
+                    ctx.quadraticCurveTo(cx + shoulderSpread + 2, 62, cx + 13 + muscleTier * 0.8, 66);
+                    ctx.lineTo(cx + waistWidth + 2, 91);
+                    ctx.lineTo(cx - waistWidth - 2, 91);
+                    ctx.lineTo(cx - 13 - muscleTier * 0.8, 66);
+                    ctx.quadraticCurveTo(cx - shoulderSpread - 2, 62, cx - shoulderSpread + 3, 48);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = topShadow;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + shoulderSpread - 1, 65);
+                    ctx.lineTo(cx + 13 + muscleTier * 0.8, 66);
+                    ctx.lineTo(cx + waistWidth + 2, 91);
+                    ctx.lineTo(cx + waistWidth - 2, 91);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    if (totalLevel >= 15) {
+                        ctx.fillStyle = "#cbd5e1";
+                        ctx.fillRect(cx - 2, 74, 4, 3);
+                        ctx.fillRect(cx - 2, 80, 4, 3);
+                    }
+                }
+
+                if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
+                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 54, armWidth + 2, equipped.armor);
+                } else {
+                    ctx.fillStyle = skin;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - shoulderSpread, 52);
+                    ctx.quadraticCurveTo(cx - shoulderSpread - 6, 59, cx - shoulderSpread - 5, 75);
+                    ctx.lineTo(cx - shoulderSpread - 5 - armWidth, 99);
+                    ctx.lineTo(cx - shoulderSpread - 5.5 - armWidth, 106);
+                    ctx.quadraticCurveTo(cx - shoulderSpread - 3, 109, cx - shoulderSpread - 1, 106);
+                    ctx.lineTo(cx - shoulderSpread - 1.5, 97);
+                    ctx.lineTo(cx - shoulderSpread + 1, 74);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx + shoulderSpread, 52);
+                    ctx.quadraticCurveTo(cx + shoulderSpread + 6, 59, cx + shoulderSpread + 5, 75);
+                    ctx.lineTo(cx + shoulderSpread + 5 + armWidth, 99);
+                    ctx.lineTo(cx + shoulderSpread + 5.5 + armWidth, 106);
+                    ctx.quadraticCurveTo(cx + shoulderSpread + 3, 109, cx + shoulderSpread + 1, 106);
+                    ctx.lineTo(cx + shoulderSpread + 1.5, 97);
+                    ctx.lineTo(cx + shoulderSpread - 1, 74);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    if (equipped.armor) {
+                        ctx.fillStyle = "#64748b";
+                        ctx.beginPath();
+                        ctx.arc(cx - shoulderSpread, 55, 6 + muscleTier * 0.5, Math.PI * 0.8, Math.PI * 2.1);
+                        ctx.fill();
+                        ctx.beginPath();
+                        ctx.arc(cx + shoulderSpread, 55, 6 + muscleTier * 0.5, Math.PI * 0.9, Math.PI * 2.2);
+                        ctx.fill();
+                    }
+                }
+            },
+
+            drawHelmet(ctx, cx, topY) {
+                ctx.fillStyle = "#94a3b8";
+                ctx.beginPath();
+                ctx.arc(cx, topY + 11, 13, Math.PI, 0);
+                ctx.lineTo(cx + 13, topY + 20);
+                ctx.lineTo(cx + 9.5, topY + 20);
+                ctx.lineTo(cx + 8.5, topY + 12);
+                ctx.lineTo(cx - 8.5, topY + 12);
+                ctx.lineTo(cx - 9.5, topY + 20);
+                ctx.lineTo(cx - 13, topY + 20);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = "#f59e0b";
+                ctx.fillRect(cx - 2.5, topY - 5, 5, 11);
+                ctx.fillRect(cx - 13, topY + 10, 26, 2.5);
+            },
+
+            drawArmor(ctx, cx, topY, bottomY, isFemale) {
+                const topW = isFemale ? 14 : 22;
+                const botW = isFemale ? 12 : 18;
+
+                ctx.fillStyle = "#64748b";
+                ctx.beginPath();
+                ctx.moveTo(cx - topW, topY);
+                ctx.lineTo(cx + topW, topY);
+                ctx.lineTo(cx + botW, bottomY);
+                ctx.lineTo(cx - botW, bottomY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = "#94a3b8";
+                ctx.beginPath();
+                ctx.moveTo(cx - topW + 3, topY + 4);
+                ctx.lineTo(cx + topW - 3, topY + 4);
+                ctx.lineTo(cx + botW - 4, topY + 22);
+                ctx.lineTo(cx - botW + 4, topY + 22);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = "#f59e0b";
+                ctx.beginPath();
+                ctx.arc(cx, topY + 14, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(cx - botW, bottomY - 4.5, botW * 2, 4.5);
+            },
+
+            drawBoots(ctx, cx, topY, bottomY, isFemale) {
+                const offset = isFemale ? 8.5 : 11;
+                const w = isFemale ? 9.5 : 12;
+
+                ctx.fillStyle = "#475569";
+                ctx.fillRect(cx - offset - w / 2, topY, w, bottomY - topY);
+                ctx.fillRect(cx + offset - w / 2, topY, w, bottomY - topY);
+
+                ctx.fillStyle = "#f59e0b";
+                ctx.fillRect(cx - offset - w / 2, topY, w, 3);
+                ctx.fillRect(cx + offset - w / 2, topY, w, 3);
+            },
+
+            drawBodybuilderArms(ctx, cx, skin, skinShadow, shoulderY, thickness, hasArmor) {
+                const spread = thickness > 8 ? 25 : 16;
+
+                ctx.strokeStyle = skin;
+                ctx.lineWidth = thickness;
+                ctx.beginPath();
+                ctx.moveTo(cx - spread, shoulderY + 3);
+                ctx.lineTo(cx - spread - 14, shoulderY + 1.5);
+                ctx.lineTo(cx - spread - 12, shoulderY - 17);
+                ctx.stroke();
+
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.arc(cx - spread - 12, shoulderY - 19, thickness * 0.65, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(cx + spread, shoulderY + 3);
+                ctx.lineTo(cx + spread + 14, shoulderY + 1.5);
+                ctx.lineTo(cx + spread + 12, shoulderY - 17);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cx + spread + 12, shoulderY - 19, thickness * 0.65, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (hasArmor) {
+                    ctx.fillStyle = "#64748b";
+                    ctx.beginPath();
+                    ctx.arc(cx - spread, shoulderY + 1.5, thickness * 0.85, 0, Math.PI * 2);
+                    ctx.arc(cx + spread, shoulderY + 1.5, thickness * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        };
+
+        // 4. ГОЛОВНИЙ ДОДАТОК (App Controller)
+        const App = {
+            userLevel: "Новачок",
+            userGender: "",
+            userXP: 350,
+            userStreak: 1,
+            currentWorkoutExercises: [],
+            currentExerciseIndex: 0,
+            selectedCategoryForView: null,
+            selectedMachineIndices: new Set(),
+            todayPoints: {},
+            equippedItems: {},
+            unlockedAchievements: {},
+            authMode: "signup", // 'signup' (реєстрація з паролем + OTP) або 'otp' (вхід лише за поштою + OTP)
+            pendingAuthEmail: "",
+            currentUser: null,
+
+            async init() {
+                GymData.shopItems.forEach(item => {
+                    this.equippedItems[item.id] = false;
+                });
+
+                const savedEquipped = localStorage.getItem("fitquest_equipped");
+                if (savedEquipped) {
+                    try {
+                        this.equippedItems = JSON.parse(savedEquipped);
+                    } catch(e){}
+                }
+
+                const savedAchievements = localStorage.getItem("fitquest_unlocked_achievements");
+                if (savedAchievements) {
+                    try {
+                        this.unlockedAchievements = JSON.parse(savedAchievements);
+                    } catch(e){}
+                }
+
+                this.todayPoints = StorageManager.loadTodayPoints();
+                this.renderTodayRatingChart();
+                this.renderHomeCategories();
+                this.renderShop();
+                this.renderAchievements();
+                
+                for (let i = 0; i < 5; i++) {
+                    this.selectedMachineIndices.add(i);
+                }
+
+                const savedXP = localStorage.getItem("fitquest_xp");
+                if (savedXP) {
+                    this.userXP = parseInt(savedXP);
+                    document.getElementById('xp-counter').innerText = this.userXP;
+                }
+
+                this.checkAndUpdateCalendarStreak();
+
+                const savedGender = localStorage.getItem("fitquest_gender");
+                if (savedGender) {
+                    this.userGender = savedGender;
+                    document.getElementById('char-gender-display').innerText = `Персонаж: ${savedGender}`;
+                }
+
+                CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
+
+                await this.initAuth();
+            },
+
+            async initAuth() {
+                supabaseClient.auth.onAuthStateChange((event, session) => {
+                    this.handleSessionChange(session, event === 'SIGNED_IN');
+                });
+
+                const { data } = await supabaseClient.auth.getSession();
+                this.handleSessionChange(data?.session || null, false);
+            },
+
+            handleSessionChange(session, showWelcomeToast = false) {
+                const user = session?.user || null;
+                this.currentUser = user;
+
+                const authModal = document.getElementById('auth-modal');
+                const badge = document.getElementById('user-auth-badge');
+                const emailLabel = document.getElementById('user-email-label');
+                const openAuthBtn = document.getElementById('open-auth-btn');
+
+                if (user) {
+                    authModal.classList.add('hidden');
+                    openAuthBtn.classList.add('hidden');
+                    badge.classList.remove('hidden');
+                    badge.classList.add('flex');
+                    emailLabel.innerText = user.email || user.user_metadata?.full_name || "Гравець";
+
+                    this.switchTab('home');
+
+                    if (!this.userGender) {
+                        document.getElementById('level-modal').classList.remove('hidden');
+                    }
+
+                    if (showWelcomeToast) {
+                        this.showAchievementToast("Вхід виконано!", `Вітаємо у FitQuest RPG, ${user.email || "герою"}!`);
+                    }
+                } else {
+                    badge.classList.add('hidden');
+                    badge.classList.remove('flex');
+                    openAuthBtn.classList.remove('hidden');
+                    authModal.classList.remove('hidden');
+                }
+            },
+
+            openAuthModal() {
+                this.setAuthStatus("");
+                document.getElementById('auth-modal').classList.remove('hidden');
+            },
+
+            setAuthMode(mode) {
+                this.authMode = mode;
+                const signupBtn = document.getElementById('auth-mode-signup');
+                const otpBtn = document.getElementById('auth-mode-otp');
+                const passGroup = document.getElementById('auth-password-group');
+
+                if (mode === 'signup') {
+                    signupBtn.className = "py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition";
+                    otpBtn.className = "py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition";
+                    passGroup.classList.remove('hidden');
+                } else {
+                    otpBtn.className = "py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition";
+                    signupBtn.className = "py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition";
+                    passGroup.classList.add('hidden');
+                }
+                this.setAuthStatus("");
+            },
+
+            setAuthStatus(msg, isSuccess = false) {
+                const el = document.getElementById('auth-status-msg');
+                el.className = `text-xs text-center mt-3 min-h-[1.25rem] ${isSuccess ? 'text-emerald-400' : 'text-rose-400'}`;
+                el.innerText = msg;
+            },
+
+            backToEmailStep() {
+                document.getElementById('auth-otp-step').classList.add('hidden');
+                document.getElementById('auth-email-step').classList.remove('hidden');
+                this.setAuthStatus("");
+            },
+
+            async signInWithGoogle() {
+                this.setAuthStatus("Переходимо до Google...", true);
+                const { error } = await supabaseClient.auth.signInWithOAuth({
+                    provider: "google",
+                    options: {
+                        redirectTo: window.location.origin + window.location.pathname
+                    }
+                });
+
+                if (error) {
+                    this.setAuthStatus(`Помилка входу через Google: ${error.message}`);
+                }
+            },
+
+            async sendEmailCode() {
+                const email = document.getElementById('auth-email-input').value.trim();
+                const password = document.getElementById('auth-password-input').value;
+
+                if (!email) {
+                    this.setAuthStatus("Введи електронну пошту.");
+                    return;
+                }
+
+                this.setAuthStatus("Надсилаємо код підтвердження...", true);
+
+                if (this.authMode === 'signup') {
+                    if (!password || password.length < 6) {
+                        this.setAuthStatus("Введи пароль щонайменше з 6 символів.");
+                        return;
+                    }
+
+                    const { error } = await supabaseClient.auth.signUp({
+                        email,
+                        password
+                    });
+
+                    if (error) {
+                        this.setAuthStatus(`Помилка реєстрації: ${error.message}`);
+                        return;
+                    }
+                } else {
+                    const { error } = await supabaseClient.auth.signInWithOtp({
+                        email
+                    });
+
+                    if (error) {
+                        this.setAuthStatus(`Помилка надсилання коду: ${error.message}`);
+                        return;
+                    }
+                }
+
+                this.pendingAuthEmail = email;
+                document.getElementById('auth-otp-hint').innerText = `6-значний код надіслано на ${email}.`;
+                document.getElementById('auth-email-step').classList.add('hidden');
+                document.getElementById('auth-otp-step').classList.remove('hidden');
+                document.getElementById('auth-otp-input').focus();
+                this.setAuthStatus("Перевір пошту (та папку Спам) і введи 6-значний код.", true);
+            },
+
+            async verifyEmailOtp() {
+                const token = document.getElementById('auth-otp-input').value.trim();
+                const email = this.pendingAuthEmail || document.getElementById('auth-email-input').value.trim();
+
+                if (!email || !token || token.length < 6) {
+                    this.setAuthStatus("Введи коректний 6-значний код із листа.");
+                    return;
+                }
+
+                this.setAuthStatus("Перевіряємо код...", true);
+                const otpType = this.authMode === 'signup' ? 'signup' : 'email';
+
+                const { data, error } = await supabaseClient.auth.verifyOtp({
+                    email,
+                    token,
+                    type: otpType
+                });
+
+                if (error) {
+                    this.setAuthStatus(`Невірний або прострочений код: ${error.message}`);
+                    return;
+                }
+
+                if (data?.session) {
+                    this.handleSessionChange(data.session, true);
+                }
+            },
+
+            async signOut() {
+                await supabaseClient.auth.signOut();
+                this.handleSessionChange(null, false);
+            },
+
+            checkAndUpdateCalendarStreak() {
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const lastActiveDate = localStorage.getItem("fitquest_last_active_date");
+                let streak = parseInt(localStorage.getItem("fitquest_streak") || "1");
+
+                if (!lastActiveDate) {
+                    localStorage.setItem("fitquest_last_active_date", todayStr);
+                    streak = 1;
+                } else {
+                    const lastDate = new Date(lastActiveDate);
+                    const currentDate = new Date(todayStr);
+                    const diffTime = currentDate - lastDate;
+                    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+                    if (diffDays === 1) {
+                        streak += 1;
+                        localStorage.setItem("fitquest_last_active_date", todayStr);
+                    } else if (diffDays > 1) {
+                        streak = 1;
+                        localStorage.setItem("fitquest_last_active_date", todayStr);
+                    }
+                }
+
+                this.userStreak = streak;
+                localStorage.setItem("fitquest_streak", streak);
+                document.getElementById('streak-counter').innerText = streak;
+            },
+
+            unlockAchievement(achId) {
+                if (!this.unlockedAchievements[achId]) {
+                    this.unlockedAchievements[achId] = true;
+                    localStorage.setItem("fitquest_unlocked_achievements", JSON.stringify(this.unlockedAchievements));
+                    
+                    const ach = GymData.achievementsData.find(a => a.id === achId);
+                    if (ach) {
+                        this.showAchievementToast(ach.title, ach.desc);
+                    }
+                    this.renderAchievements();
+                }
+            },
+
+            renderShop() {
+                const container = document.getElementById('shop-items-container');
+                const countEl = document.getElementById('shop-total-count');
+                if (countEl) countEl.innerText = GymData.shopItems.length;
+                if (!container) return;
+                container.innerHTML = "";
+
+                GymData.shopItems.forEach(item => {
+                    const isEquipped = this.equippedItems[item.id];
+                    const btnText = isEquipped ? 'Одягнено ✓' : 'Купити';
+                    const btnClass = isEquipped ? 'bg-slate-700 cursor-default text-slate-400' : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer text-slate-950 font-bold';
+                    const disabledAttr = isEquipped ? 'disabled' : '';
+
+                    container.innerHTML += `
+                        <div class="bg-slate-900 border border-slate-700 p-3.5 rounded-xl flex items-center justify-between">
+                            <div>
+                                <h4 class="font-bold text-sm text-amber-400">${item.name}</h4>
+                                <p class="text-xs text-slate-400 mt-0.5">${item.desc}</p>
+                                <p class="text-xs text-emerald-400 font-semibold mt-1">${item.cost} XP</p>
+                            </div>
+                            <button onclick="App.buyItem('${item.id}', ${item.cost})" id="btn-${item.id}" class="text-xs px-3.5 py-2 rounded-lg transition shrink-0 ml-2 ${btnClass}" ${disabledAttr}>${btnText}</button>
+                        </div>
+                    `;
+                });
+            },
+
+            showAchievementToast(title, desc) {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+
+                const toast = document.createElement('div');
+                toast.className = "pointer-events-auto bg-slate-800 border-2 border-emerald-500 text-slate-100 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 toast-animate";
+                toast.innerHTML = `
+                    <div class="text-3xl">🏆</div>
+                    <div class="flex flex-col flex-grow">
+                        <span class="text-xs text-emerald-400 font-bold uppercase tracking-wide">Сповіщення FitQuest</span>
+                        <span class="text-sm font-extrabold text-white">${title}</span>
+                        <span class="text-xs text-slate-400">${desc}</span>
+                    </div>
+                `;
+
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.transition = "opacity 0.4s ease, transform 0.4s ease";
+                    toast.style.opacity = "0";
+                    toast.style.transform = "translateY(-20px)";
+                    setTimeout(() => toast.remove(), 400);
+                }, 4000);
+            },
+
+            setTrainingLevel(level) {
+                this.userLevel = level;
+                document.getElementById('level-modal').classList.add('hidden');
+            },
+
+            switchTab(tabId) {
+                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+                document.querySelectorAll('.nav-btn').forEach(el => {
+                    el.classList.remove('text-emerald-400');
+                    el.classList.add('text-slate-400');
+                });
+
+                const targetTab = document.getElementById('tab-' + tabId);
+                if (targetTab) targetTab.classList.remove('hidden');
+
+                const navBtn = document.getElementById('nav-' + tabId);
+                if (navBtn) {
+                    navBtn.classList.remove('text-slate-400');
+                    navBtn.classList.add('text-emerald-400');
+                }
+
+                if (tabId === 'home') {
+                    this.renderTodayRatingChart();
+                    this.renderHomeCategories();
+                } else if (tabId === 'achievements') {
+                    this.renderAchievements();
+                } else if (tabId === 'character') {
+                    CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
+                    if (!this.userGender) {
+                        document.getElementById('gender-modal').classList.remove('hidden');
+                    }
+                }
+            },
+
+            openGenderModal() {
+                document.getElementById('gender-modal').classList.remove('hidden');
+            },
+
+            setGender(gender) {
+                this.userGender = gender;
+                localStorage.setItem("fitquest_gender", gender);
+                document.getElementById('char-gender-display').innerText = `Персонаж: ${gender}`;
+                document.getElementById('gender-modal').classList.add('hidden');
+                CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
+            },
+
+            renderHomeCategories() {
+                const container = document.getElementById('home-categories-grid');
+                if (!container) return;
+                container.innerHTML = "";
+
+                GymData.categoriesList.forEach(cat => {
+                    const icon = GymData.categoryIcons[cat] || "🏋️";
+                    const count = GymData.gymDatabase.filter(item => item.category === cat).length;
+
+                    container.innerHTML += `
+                        <button onclick="App.openCategoryView('${cat}')" class="bg-slate-900 hover:bg-emerald-950/40 border border-slate-700 hover:border-emerald-500/50 p-4 rounded-xl text-left transition cursor-pointer flex items-center justify-between group">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">${icon}</span>
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-100 group-hover:text-emerald-400 transition">${cat}</h4>
+                                    <p class="text-xs text-slate-400 mt-0.5">${count} вправ</p>
+                                </div>
+                            </div>
+                            <span class="text-slate-500 group-hover:text-emerald-400 transition text-lg">➡️</span>
+                        </button>
+                    `;
+                });
+            },
+
+            openCategoryView(categoryName) {
+                this.selectedCategoryForView = categoryName;
+                document.getElementById('category-machines-title').innerText = `Тренажери: ${categoryName}`;
+
+                const container = document.getElementById('category-machines-list');
+                container.innerHTML = "";
+
+                const itemsInCategory = GymData.gymDatabase
+                    .map((item, originalIndex) => ({ ...item, originalIndex }))
+                    .filter(item => item.category === categoryName);
+
+                itemsInCategory.forEach(item => {
+                    const isChecked = this.selectedMachineIndices.has(item.originalIndex) ? "checked" : "";
+                    container.innerHTML += `
+                        <label class="flex items-start gap-3 bg-slate-800 hover:bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 cursor-pointer transition">
+                            <input type="checkbox" onchange="App.toggleMachineSelection(${item.originalIndex}, this.checked)" class="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0" ${isChecked}>
+                            <div class="flex flex-col">
+                                <span class="text-sm font-semibold text-slate-100 leading-snug">${item.machine}</span>
+                                <span class="text-xs text-emerald-400 mt-0.5">${item.exercise} — <span class="text-slate-400">${item.desc}</span></span>
+                            </div>
+                        </label>
+                    `;
+                });
+
+                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+                document.getElementById('tab-category-machines').classList.remove('hidden');
+            },
+
+            toggleMachineSelection(index, isChecked) {
+                if (isChecked) {
+                    this.selectedMachineIndices.add(index);
+                } else {
+                    this.selectedMachineIndices.delete(index);
+                }
+            },
+
+            getSetsByLevel(category) {
+                if (category === "Мобільність") {
+                    return this.userLevel === "Новачок" ? "2 підходи x 30 сек" : this.userLevel === "Щось знаю" ? "3 підходи x 40 сек" : "3 підходи x 60 сек";
+                }
+                if (this.userLevel === "Новачок") return "3 підходи x 12-15 повторень";
+                if (this.userLevel === "Щось знаю") return "3-4 підходи x 10-12 повторень";
+                return "4-5 підходів x 8-12 повторень";
+            },
+
+            generateWorkoutPlan() {
+                if (this.selectedMachineIndices.size === 0) {
+                    this.showAchievementToast("Увага", "Оберіть хоча б один тренажер!");
+                    return;
+                }
+
+                const selectedIndices = Array.from(this.selectedMachineIndices);
+
+                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+                document.getElementById('tab-exercises').classList.remove('hidden');
+                document.getElementById('exercises-level-badge').innerText = this.userLevel;
+
+                this.currentWorkoutExercises = selectedIndices.map(idx => {
+                    const item = GymData.gymDatabase[idx];
+                    return {
+                        category: item.category,
+                        machine: item.machine,
+                        name: item.exercise,
+                        desc: item.desc,
+                        sets: this.getSetsByLevel(item.category),
+                        awarded: false
+                    };
+                });
+
+                const container = document.getElementById('exercises-list-container');
+                container.innerHTML = "";
+
+                this.currentWorkoutExercises.forEach((ex, idx) => {
+                    container.innerHTML += `
+                        <div class="bg-slate-800 border border-slate-700 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="text-xs text-emerald-400 font-bold">Вправа #${idx + 1}</span>
+                                    <span class="text-[11px] bg-slate-900 text-slate-400 px-2 py-0.5 rounded border border-slate-700">${ex.category}</span>
+                                </div>
+                                <h4 class="font-bold text-base text-slate-100">${ex.name}</h4>
+                                <p class="text-xs text-slate-400 mt-0.5">${ex.desc} (${ex.machine})</p>
+                            </div>
+                            <div class="bg-slate-900 border border-slate-700 px-3 py-2 rounded-lg text-xs font-semibold text-emerald-300 shrink-0 self-start sm:self-center">
+                                ${ex.sets}
+                            </div>
+                        </div>
+                    `;
+                });
+            },
+
+            startActiveWorkout() {
+                if (this.currentWorkoutExercises.length === 0) return;
+                this.currentExerciseIndex = 0;
+
+                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+                document.getElementById('tab-active-workout').classList.remove('hidden');
+                this.renderActiveExercise();
+            },
+
+            renderActiveExercise() {
+                const ex = this.currentWorkoutExercises[this.currentExerciseIndex];
+                const total = this.currentWorkoutExercises.length;
+
+                document.getElementById('workout-progress-counter').innerText = `Вправа ${this.currentExerciseIndex + 1} з ${total}`;
+                document.getElementById('workout-category-tag').innerText = `Категорія: ${ex.category}`;
+                document.getElementById('active-machine-name').innerText = ex.machine;
+                document.getElementById('active-exercise-name').innerText = ex.name;
+                document.getElementById('active-exercise-desc').innerText = ex.desc;
+                document.getElementById('active-exercise-sets').innerText = ex.sets;
+
+                const prevBtn = document.getElementById('prev-exercise-btn');
+                if (this.currentExerciseIndex === 0) {
+                    prevBtn.classList.add('hidden');
+                } else {
+                    prevBtn.classList.remove('hidden');
+                }
+
+                const nextBtn = document.getElementById('next-exercise-btn');
+                const bonusText = ex.awarded ? "" : " (+10 балів)";
+                if (this.currentExerciseIndex === total - 1) {
+                    nextBtn.innerText = `🏁 Завершити тренування${bonusText}`;
+                } else {
+                    nextBtn.innerText = `Далі${bonusText} ➡️`;
+                }
+
+                const noteKey = `fitquest_note_global_${this.currentExerciseIndex}`;
+                const savedNote = localStorage.getItem(noteKey) || "";
+                document.getElementById('exercise-note-input').value = savedNote;
+            },
+
+            saveCurrentNote() {
+                const noteText = document.getElementById('exercise-note-input').value;
+                const noteKey = `fitquest_note_global_${this.currentExerciseIndex}`;
+                localStorage.setItem(noteKey, noteText);
+            },
+
+            addPointsToCategory(category, points) {
+                if (!this.todayPoints.hasOwnProperty(category)) {
+                    this.todayPoints[category] = 0;
+                }
+                this.todayPoints[category] += points;
+                StorageManager.saveTodayPoints(this.todayPoints);
+                this.renderTodayRatingChart();
+            },
+
+            renderTodayRatingChart() {
+                const container = document.getElementById('today-rating-chart');
+                const totalEl = document.getElementById('today-total-points');
+                if (!container) return;
+
+                const totalPoints = Object.values(this.todayPoints).reduce((sum, val) => sum + val, 0);
+                if (totalEl) totalEl.innerText = totalPoints;
+
+                const sortedCategories = [...GymData.categoriesList].sort((a, b) => this.todayPoints[b] - this.todayPoints[a]);
+
+                container.innerHTML = "";
+                sortedCategories.forEach(cat => {
+                    const pts = this.todayPoints[cat] || 0;
+                    const percent = totalPoints > 0 ? Math.round((pts / totalPoints) * 100) : 0;
+                    const barColor = GymData.categoryColors[cat] || "bg-emerald-500";
+                    const icon = GymData.categoryIcons[cat] || "🏋️";
+
+                    container.innerHTML += `
+                        <div class="bg-slate-900/70 border border-slate-700/70 p-2.5 rounded-xl">
+                            <div class="flex justify-between items-center text-xs mb-1.5">
+                                <span class="font-semibold text-slate-200 flex items-center gap-1.5">
+                                    <span>${icon}</span> ${cat}
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] text-slate-400">${pts} бал.</span>
+                                    <span class="font-extrabold text-emerald-400 w-9 text-right">${percent}%</span>
+                                </div>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${percent}%"></div>
+                            </div>
+                        </div>
+                    `;
+                });
+            },
+
+            renderAchievements() {
+                const container = document.getElementById('achievements-list');
+                const totalEl = document.getElementById('achievements-total');
+                if (totalEl) totalEl.innerText = GymData.achievementsData.length;
+
+                const unlockedList = [];
+                const lockedList = [];
+
+                GymData.achievementsData.forEach(ach => {
+                    const isUnlocked = !!this.unlockedAchievements[ach.id];
+                    if (isUnlocked) {
+                        unlockedList.push(ach);
+                    } else {
+                        lockedList.push(ach);
+                    }
+                });
+
+                document.getElementById('achievements-count').innerText = unlockedList.length;
+                container.innerHTML = "";
+
+                if (unlockedList.length > 0) {
+                    container.innerHTML += `<div class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2">✨ Відкриті досягнення (${unlockedList.length})</div>`;
+                    unlockedList.forEach(ach => {
+                        container.innerHTML += `
+                            <div class="bg-slate-800 border border-emerald-500/30 p-3.5 rounded-xl flex items-center justify-between shadow-md">
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-100">🏆 ${ach.id}. ${ach.title}</h4>
+                                    <p class="text-xs text-slate-400 mt-0.5">${ach.desc}</p>
+                                </div>
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0 ml-2">Відкрито ✓</span>
+                            </div>
+                        `;
+                    });
+                }
+
+                if (lockedList.length > 0) {
+                    const marginClass = unlockedList.length > 0 ? "mt-6" : "";
+                    container.innerHTML += `<div class="${marginClass} text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">🔒 У процесі (${lockedList.length})</div>`;
+                    lockedList.forEach(ach => {
+                        container.innerHTML += `
+                            <div class="bg-slate-800/60 border border-slate-700/80 p-3.5 rounded-xl flex items-center justify-between opacity-75">
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-300">${ach.id}. ${ach.title}</h4>
+                                    <p class="text-xs text-slate-500 mt-0.5">${ach.desc}</p>
+                                </div>
+                                <span class="text-xs px-2.5 py-1 rounded-full font-medium bg-slate-700 text-slate-400 shrink-0 ml-2">У процесі</span>
+                            </div>
+                        `;
+                    });
+                }
+            },
+
+            nextExercise() {
+                this.saveCurrentNote();
+
+                const currentEx = this.currentWorkoutExercises[this.currentExerciseIndex];
+                if (!currentEx.awarded) {
+                    currentEx.awarded = true;
+                    this.addPointsToCategory(currentEx.category, 10);
+                }
+
+                if (this.currentExerciseIndex < this.currentWorkoutExercises.length - 1) {
+                    this.currentExerciseIndex++;
+                    this.renderActiveExercise();
+                } else {
+                    const earnedPoints = this.currentWorkoutExercises.length * 10;
+                    this.userXP += 5;
+                    
+                    document.getElementById('xp-counter').innerText = this.userXP;
+                    localStorage.setItem("fitquest_xp", this.userXP);
+
+                    this.unlockAchievement(1);
+
+                    this.switchTab('home');
+                    this.showAchievementToast("Тренування завершено!", `+${earnedPoints} балів у рейтинг та +5 XP!`);
+                }
+            },
+
+            prevExercise() {
+                this.saveCurrentNote();
+                if (this.currentExerciseIndex > 0) {
+                    this.currentExerciseIndex--;
+                    this.renderActiveExercise();
+                }
+            },
+
+            buyItem(itemType, cost) {
+                if (this.equippedItems[itemType]) return;
+
+                if (this.userXP >= cost) {
+                    this.userXP -= cost;
+                    document.getElementById('xp-counter').innerText = this.userXP;
+                    localStorage.setItem("fitquest_xp", this.userXP);
+                    this.equippedItems[itemType] = true;
+                    localStorage.setItem("fitquest_equipped", JSON.stringify(this.equippedItems));
+
+                    if (itemType === 'poseBodybuilder') {
+                        document.getElementById('char-pose-display').innerText = 'Стійка: Культурист 💪';
+                    } else if (itemType === 'poseSuperhero') {
+                        document.getElementById('char-pose-display').innerText = 'Стійка: Супергерой 🦸';
+                    } else if (itemType === 'poseLegend') {
+                        document.getElementById('char-pose-display').innerText = 'Стійка: Легенда 🌟';
+                    } else if (itemType === 'poseZen') {
+                        document.getElementById('char-pose-display').innerText = 'Стійка: Дзен-майстер 🧘‍♂️';
+                    }
+
+                    this.unlockAchievement(4);
+
+                    CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
+                    this.renderShop();
+                } else {
+                    this.showAchievementToast("Недостатньо XP", "Заверши тренування, щоб заробити більше досвіду.");
+                }
+            }
+        };
+
+        window.onload = () => App.init();
+    </script>
+</body>
+</html>
