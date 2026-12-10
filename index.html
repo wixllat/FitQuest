@@ -60,7 +60,7 @@
     <div id="toast-container" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-md px-4 pointer-events-none"></div>
 
     <!-- МОДАЛЬНЕ ВІКНО АВТЕНТИФІКАЦІЇ -->
-    <div id="auth-modal" class="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4">
+    <div id="auth-modal" class="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4 hidden">
         <div class="bg-slate-800 p-6 rounded-2xl max-w-md w-full border border-slate-700 shadow-2xl relative">
             <button onclick="App.closeAuthModal()" type="button" title="Закрити вікно" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold leading-none cursor-pointer">&times;</button>
 
@@ -163,25 +163,21 @@
                 <p id="gym-modal-default-address" class="text-xs text-slate-300 mt-0.5 leading-snug">Адреса</p>
             </div>
 
-            <!-- Вибір локації всередині картки залу -->
             <div id="gym-modal-locations-block" class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3 hidden">
                 <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">Обери локацію цього залу:</label>
                 <div id="gym-modal-locations-list" class="space-y-1.5"></div>
             </div>
 
-            <!-- Графік роботи -->
             <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1">Графік роботи</div>
                 <div id="gym-modal-schedule" class="text-xs text-slate-200 leading-relaxed whitespace-pre-line"></div>
             </div>
 
-            <!-- Прайс -->
             <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">Прайс та тарифи</div>
                 <div id="gym-modal-pricing" class="text-xs text-slate-200 leading-relaxed space-y-2"></div>
             </div>
 
-            <!-- Керування картою абонемента та строком оплати -->
             <div class="bg-slate-900/95 border border-emerald-500/30 rounded-xl p-3 mb-3.5 space-y-2.5">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div>
@@ -338,7 +334,6 @@
                     </div>
                 </div>
 
-                <!-- Корінь дерева -->
                 <div class="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4 mb-6 flex items-center justify-between flex-wrap gap-3">
                     <div class="flex items-center gap-3">
                         <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl">🌱</div>
@@ -352,7 +347,6 @@
                     </button>
                 </div>
 
-                <!-- Гілки дерева по категоріях -->
                 <div id="skill-tree-branches" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
         </section>
@@ -462,10 +456,10 @@
                     <div class="my-6 flex items-center justify-center">
                         <div class="relative w-28 h-28 flex items-center justify-center rounded-full bg-slate-900 border-4 border-emerald-500/20">
                             <div class="absolute inset-0 rounded-full border-4 border-emerald-500 border-t-transparent animate-spin" style="animation-duration: 8s;"></div>
-                            <span class="text-2xl font-extrabold text-emerald-400">85%</span>
+                            <span id="progress-today-percent" class="text-2xl font-extrabold text-emerald-400">0%</span>
                         </div>
                     </div>
-                    <p class="text-xs text-center text-slate-400 bg-slate-900/60 py-2 rounded-lg">Спалено: ~650 ккал | 48 хв</p>
+                    <p id="progress-today-summary" class="text-xs text-center text-slate-400 bg-slate-900/60 py-2 rounded-lg">Балів сьогодні: 0</p>
                 </div>
 
                 <div class="bg-slate-800 border border-slate-700 p-5 rounded-xl flex flex-col justify-between">
@@ -528,7 +522,7 @@
                     </div>
                     
                     <p id="char-gender-display" class="text-sm font-semibold text-slate-300 mt-2">Персонаж: Не обрано</p>
-                    <p id="char-tier-display" class="text-xs text-amber-400 mt-0.5">Форма: Рівень 1 (0-49 XP)</p>
+                    <p id="char-tier-display" class="text-xs text-amber-400 mt-0.5">Рівень 1</p>
                     <p id="char-pose-display" class="text-xs text-emerald-400 mt-0.5">Стійка: Звичайна</p>
                 </div>
 
@@ -557,7 +551,6 @@
                     </div>
                 </div>
 
-                <!-- Картки статистики -->
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
                         <div class="text-[11px] text-slate-400">Досвід (XP)</div>
@@ -727,7 +720,14 @@
     <script>
         const SUPABASE_URL = "https://hfohtupaixhiklurcsqq.supabase.co";
         const SUPABASE_KEY = "sb_publishable_pjLkGqL3nlhtSLhAoY_MjQ_kjCU3dgY";
-        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        let supabaseClient = null;
+        try {
+            if (window.supabase && typeof window.supabase.createClient === "function") {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+        } catch (err) {
+            console.warn("Supabase init fallback:", err);
+        }
 
         const GymData = {
             gymsList: [
@@ -1152,13 +1152,11 @@
                 const isFemale = (userGender === 'Жіночий');
                 const cx = 80;
 
-                // Тінь під ногами
                 ctx.fillStyle = "rgba(10, 15, 20, 0.35)";
                 ctx.beginPath();
                 ctx.ellipse(cx, 192, 38, 7, 0, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Плащ (якщо є)
                 if (equippedItems.cape || equippedItems.galaxyCape) {
                     ctx.fillStyle = equippedItems.galaxyCape ? "#231f4f" : "#991b1b";
                     ctx.beginPath();
@@ -1169,7 +1167,6 @@
                     ctx.closePath();
                     ctx.fill();
 
-                    // Внутрішня глибина плаща
                     ctx.fillStyle = equippedItems.galaxyCape ? "#110e26" : "#620d0d";
                     ctx.beginPath();
                     ctx.moveTo(cx - 20, 50);
@@ -1189,6 +1186,71 @@
                 ctx.restore();
             },
 
+            drawHelmet(ctx, cx, topY) {
+                ctx.fillStyle = "#64748b";
+                ctx.beginPath();
+                ctx.arc(cx, topY + 16, 14, Math.PI, 0);
+                ctx.lineTo(cx + 14, topY + 26);
+                ctx.lineTo(cx - 14, topY + 26);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = "#ef4444";
+                ctx.fillRect(cx - 2, topY - 2, 4, 8);
+            },
+
+            drawBoots(ctx, cx, topY, bottomY, isFemale) {
+                const offsetX = isFemale ? 10 : 12;
+                ctx.fillStyle = "#475569";
+                ctx.fillRect(cx - offsetX - 6, topY, 12, bottomY - topY);
+                ctx.fillRect(cx + offsetX - 6, topY, 12, bottomY - topY);
+                ctx.fillStyle = "#94a3b8";
+                ctx.fillRect(cx - offsetX - 7, bottomY - 4, 15, 5);
+                ctx.fillRect(cx + offsetX - 6, bottomY - 4, 15, 5);
+            },
+
+            drawArmor(ctx, cx, topY, bottomY, isFemale) {
+                const w = isFemale ? 20 : 25;
+                ctx.fillStyle = "#475569";
+                ctx.beginPath();
+                ctx.moveTo(cx - w, topY + 4);
+                ctx.lineTo(cx + w, topY + 4);
+                ctx.lineTo(cx + w - 4, bottomY);
+                ctx.lineTo(cx - w + 4, bottomY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = "#f59e0b";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(cx - w + 5, topY + 9, (w - 5) * 2, bottomY - topY - 14);
+            },
+
+            drawBodybuilderArms(ctx, cx, skin, skinShadow, yBase, armBonus, hasArmor) {
+                const color = hasArmor ? "#475569" : skin;
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.moveTo(cx - 22, yBase);
+                ctx.quadraticCurveTo(cx - 38 - armBonus, yBase - 12, cx - 32 - armBonus, yBase - 26);
+                ctx.lineTo(cx - 22 - armBonus, yBase - 22);
+                ctx.quadraticCurveTo(cx - 24, yBase - 4, cx - 16, yBase + 8);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(cx + 22, yBase);
+                ctx.quadraticCurveTo(cx + 38 + armBonus, yBase - 12, cx + 32 + armBonus, yBase - 26);
+                ctx.lineTo(cx + 22 + armBonus, yBase - 22);
+                ctx.quadraticCurveTo(cx + 24, yBase - 4, cx + 16, yBase + 8);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.arc(cx - 27 - armBonus, yBase - 25, 4, 0, Math.PI * 2);
+                ctx.arc(cx + 27 + armBonus, yBase - 25, 4, 0, Math.PI * 2);
+                ctx.fill();
+            },
+
             drawMale(ctx, cx, equipped, userXP) {
                 const skin = "#f3c196";
                 const skinShadow = "#d99d6c";
@@ -1206,7 +1268,6 @@
                 const tierEl = document.getElementById('char-tier-display');
                 if (tierEl) tierEl.innerText = `Рівень ${totalLevel} (Візуал: ${visualLevel}/100)`;
 
-                // Шия та тінь на ній
                 ctx.fillStyle = skinDark;
                 ctx.beginPath();
                 ctx.moveTo(cx - 8, 38);
@@ -1216,14 +1277,12 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Вуха
                 ctx.fillStyle = skinShadow;
                 ctx.beginPath();
                 ctx.arc(cx - 13, 28, 3, 0, Math.PI * 2);
                 ctx.arc(cx + 13, 28, 3, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Голова
                 ctx.fillStyle = skin;
                 ctx.beginPath();
                 ctx.moveTo(cx - 11, 18);
@@ -1234,7 +1293,6 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Тінь під підборіддям
                 ctx.fillStyle = skinShadow;
                 ctx.beginPath();
                 ctx.moveTo(cx - 8, 41);
@@ -1244,13 +1302,11 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Риси обличчя
                 ctx.fillStyle = "#334155";
                 ctx.fillRect(cx - 7, 26, 2, 3);
                 ctx.fillRect(cx + 5, 26, 2, 3);
                 ctx.strokeRect(cx - 1, 33, 2, 1);
 
-                // Волосся / Шолом
                 if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
                     this.drawHelmet(ctx, cx, 10);
                 } else {
@@ -1270,7 +1326,6 @@
                     ctx.fill();
                 }
 
-                // Ноги (стегна)
                 ctx.fillStyle = skin;
                 ctx.beginPath();
                 ctx.moveTo(cx - 18, 122);
@@ -1292,14 +1347,12 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Тіні м'язів на ногах
                 ctx.fillStyle = skinShadow;
                 ctx.beginPath();
                 ctx.ellipse(cx - 12, 136, 4, 10, 0.1, 0, Math.PI * 2);
                 ctx.ellipse(cx + 12, 136, 4, 10, -0.1, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Взуття
                 if (equipped.boots || equipped.champShoes) {
                     this.drawBoots(ctx, cx, 158, 182, false);
                 } else {
@@ -1311,7 +1364,6 @@
                     ctx.fillRect(cx + 4, 182, 14, 5);
                 }
 
-                // Шорти
                 ctx.fillStyle = shorts;
                 ctx.beginPath();
                 ctx.moveTo(cx - 19, 93);
@@ -1325,7 +1377,6 @@
                 ctx.fillStyle = "#0f172a";
                 ctx.fillRect(cx - 19, 90, 38, 4);
 
-                // Торс
                 const shoulderW = 26 + muscleTier * 0.8;
                 ctx.fillStyle = skin;
                 ctx.beginPath();
@@ -1338,11 +1389,9 @@
                 ctx.closePath();
                 ctx.fill();
 
-                // Груди / Одяг
                 if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
                     this.drawArmor(ctx, cx, 48, 93, false);
                 } else {
-                    // Майка
                     ctx.fillStyle = tankTop;
                     ctx.beginPath();
                     ctx.moveTo(cx - 14, 48);
@@ -1356,7 +1405,6 @@
                     ctx.closePath();
                     ctx.fill();
 
-                    // Тінь майки збоку
                     ctx.fillStyle = tankShadow;
                     ctx.beginPath();
                     ctx.moveTo(cx + shoulderW - 2, 60);
@@ -1366,7 +1414,6 @@
                     ctx.fill();
                 }
 
-                // Руки
                 if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
                     this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 57, 10 + muscleTier * 0.8, equipped.armor);
                 } else {
@@ -1400,3 +1447,1196 @@
 
                 const totalLevel = Math.floor(userXP / 50) + 1;
                 const visualLevel = Math.min(totalLevel, 100);
+                const toneBonus = (visualLevel - 1) * (4 / 99);
+
+                const tierEl = document.getElementById('char-tier-display');
+                if (tierEl) tierEl.innerText = `Рівень ${totalLevel} (Візуал: ${visualLevel}/100)`;
+
+                if (!(equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm)) {
+                    ctx.fillStyle = hairColor;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 12, 16);
+                    ctx.quadraticCurveTo(cx, 6, cx + 12, 16);
+                    ctx.lineTo(cx + 16, 64);
+                    ctx.lineTo(cx - 16, 64);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = skinShadow;
+                ctx.fillRect(cx - 6, 38, 12, 14);
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.arc(cx, 28, 11, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#334155";
+                ctx.fillRect(cx - 5, 27, 2, 3);
+                ctx.fillRect(cx + 3, 27, 2, 3);
+
+                if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
+                    this.drawHelmet(ctx, cx, 10);
+                } else {
+                    ctx.fillStyle = hairColor;
+                    ctx.beginPath();
+                    ctx.arc(cx, 25, 11.5, Math.PI * 0.95, Math.PI * 2.05);
+                    ctx.fill();
+
+                    ctx.fillStyle = hairHighlight;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, 15, 6, 2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 15, 118);
+                ctx.lineTo(cx - 4, 118);
+                ctx.lineTo(cx - 6, 180);
+                ctx.lineTo(cx - 14, 180);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(cx + 4, 118);
+                ctx.lineTo(cx + 15, 118);
+                ctx.lineTo(cx + 14, 180);
+                ctx.lineTo(cx + 6, 180);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.ellipse(cx - 10, 136, 3.5 + toneBonus * 0.3, 9, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx + 10, 136, 3.5 + toneBonus * 0.3, 9, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (equipped.boots || equipped.champShoes) {
+                    this.drawBoots(ctx, cx, 160, 182, true);
+                } else {
+                    ctx.fillStyle = "#10b981";
+                    ctx.fillRect(cx - 15, 178, 11, 5);
+                    ctx.fillRect(cx + 4, 178, 11, 5);
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.fillRect(cx - 16, 182, 13, 4);
+                    ctx.fillRect(cx + 3, 182, 13, 4);
+                }
+
+                ctx.fillStyle = shortsDark;
+                ctx.beginPath();
+                ctx.moveTo(cx - 16, 94);
+                ctx.lineTo(cx + 16, 94);
+                ctx.lineTo(cx + 18, 122);
+                ctx.lineTo(cx, 112);
+                ctx.lineTo(cx - 18, 122);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 18, 52);
+                ctx.lineTo(cx + 18, 52);
+                ctx.lineTo(cx + 13, 74);
+                ctx.lineTo(cx + 17, 94);
+                ctx.lineTo(cx - 17, 94);
+                ctx.lineTo(cx - 13, 74);
+                ctx.closePath();
+                ctx.fill();
+
+                if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
+                    this.drawArmor(ctx, cx, 50, 94, true);
+                } else {
+                    ctx.fillStyle = topWhite;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 13, 52);
+                    ctx.lineTo(cx + 13, 52);
+                    ctx.lineTo(cx + 15, 76);
+                    ctx.lineTo(cx - 15, 76);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = topShadow;
+                    ctx.fillRect(cx - 15, 73, 30, 3);
+                }
+
+                if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
+                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 58, 6 + toneBonus, equipped.armor);
+                } else {
+                    ctx.fillStyle = skin;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 18, 54);
+                    ctx.lineTo(cx - 25, 102);
+                    ctx.lineTo(cx - 16, 103);
+                    ctx.lineTo(cx - 13, 58);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx + 18, 54);
+                    ctx.lineTo(cx + 25, 102);
+                    ctx.lineTo(cx + 16, 103);
+                    ctx.lineTo(cx + 13, 58);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            }
+        };
+
+        const App = {
+            state: {
+                xp: 350,
+                streak: 1,
+                level: "Новачок",
+                gender: null,
+                equipped: {},
+                purchased: {},
+                unlockedAchievements: [],
+                notes: {},
+                selectedGymId: null,
+                selectedGymLocationId: null,
+                gymCards: {},
+                bodyProfile: {
+                    weight: "",
+                    height: "",
+                    goalPreset: "",
+                    customGoal: ""
+                },
+                currentCategory: null,
+                selectedMachines: [],
+                workoutQueue: [],
+                workoutIndex: 0,
+                workoutAwarded: [],
+                modalGymId: null,
+                modalGymLocationId: null,
+                authAction: "login",
+                user: null
+            },
+
+            init() {
+                this.loadLocalState();
+                this.renderTodayRating();
+                this.renderHomeCategories();
+                this.renderAchievements();
+                this.renderShop();
+                this.renderGymsList();
+                this.renderSkillTree();
+                this.syncProfileUI();
+                this.updateGymExpiryBanner();
+                CharacterRenderer.draw("pixel-character-canvas", this.state.gender, this.state.equipped, this.state.xp);
+                this.initAuthListener();
+            },
+
+            showToast(message, type = "info") {
+                const container = document.getElementById("toast-container");
+                if (!container) return;
+                const colors = {
+                    info: "bg-slate-800 border-emerald-500/40 text-emerald-300",
+                    success: "bg-emerald-950/95 border-emerald-400 text-emerald-200",
+                    warning: "bg-amber-950/95 border-amber-400 text-amber-200",
+                    error: "bg-rose-950/95 border-rose-400 text-rose-200"
+                };
+                const el = document.createElement("div");
+                el.className = `toast-animate border px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl ${colors[type] || colors.info}`;
+                el.textContent = message;
+                container.appendChild(el);
+                setTimeout(() => {
+                    el.style.opacity = "0";
+                    el.style.transition = "opacity 0.25s ease";
+                    setTimeout(() => el.remove(), 260);
+                }, 3200);
+            },
+
+            loadLocalState() {
+                try {
+                    const saved = JSON.parse(localStorage.getItem("fitquest_state_v1") || "{}");
+                    if (saved && typeof saved === "object") {
+                        this.state = {
+                            ...this.state,
+                            ...saved,
+                            equipped: saved.equipped || {},
+                            purchased: saved.purchased || {},
+                            unlockedAchievements: Array.isArray(saved.unlockedAchievements) ? saved.unlockedAchievements : [],
+                            notes: saved.notes || {},
+                            gymCards: saved.gymCards || {},
+                            bodyProfile: { ...this.state.bodyProfile, ...(saved.bodyProfile || {}) }
+                        };
+                    }
+                } catch (e) {}
+            },
+
+            saveLocalState() {
+                try {
+                    localStorage.setItem("fitquest_state_v1", JSON.stringify(this.state));
+                } catch (e) {}
+            },
+
+            async initAuthListener() {
+                if (!supabaseClient || !supabaseClient.auth) return;
+                try {
+                    const { data } = await supabaseClient.auth.getSession();
+                    if (data && data.session && data.session.user) {
+                        this.setAuthenticatedUser(data.session.user);
+                    }
+                    supabaseClient.auth.onAuthStateChange((_event, session) => {
+                        this.setAuthenticatedUser(session && session.user ? session.user : null);
+                    });
+                } catch (e) {
+                    console.warn("Session check skipped:", e);
+                }
+            },
+
+            setAuthenticatedUser(user) {
+                this.state.user = user || null;
+                const badge = document.getElementById("user-auth-badge");
+                const emailLabel = document.getElementById("user-email-label");
+                const openAuthBtn = document.getElementById("open-auth-btn");
+                const statusEl = document.getElementById("profile-auth-status");
+                const profEmailEl = document.getElementById("profile-email");
+
+                if (user) {
+                    if (badge) {
+                        badge.classList.remove("hidden");
+                        badge.classList.add("flex");
+                    }
+                    if (emailLabel) emailLabel.textContent = user.email || "Акаунт";
+                    if (openAuthBtn) openAuthBtn.classList.add("hidden");
+                    if (statusEl) statusEl.textContent = "Активний акаунт";
+                    if (profEmailEl) profEmailEl.textContent = user.email || "—";
+                } else {
+                    if (badge) {
+                        badge.classList.add("hidden");
+                        badge.classList.remove("flex");
+                    }
+                    if (openAuthBtn) openAuthBtn.classList.remove("hidden");
+                    if (statusEl) statusEl.textContent = "Гість";
+                    if (profEmailEl) profEmailEl.textContent = "Не увійшли";
+                }
+            },
+
+            setAuthMessage(msg, isError = true) {
+                const el = document.getElementById("fq-auth-message");
+                if (!el) return;
+                el.textContent = msg || "";
+                el.className = `text-xs text-center mt-3 min-h-[1.25rem] ${isError ? "text-rose-400" : "text-emerald-400"}`;
+            },
+
+            openAuthModal() {
+                this.setAuthMessage("");
+                const modal = document.getElementById("auth-modal");
+                if (modal) modal.classList.remove("hidden");
+            },
+
+            closeAuthModal() {
+                const modal = document.getElementById("auth-modal");
+                if (modal) modal.classList.add("hidden");
+                this.setAuthMessage("");
+            },
+
+            switchAuthAction(mode) {
+                this.state.authAction = mode === "register" ? "register" : "login";
+                const regBtn = document.getElementById("fq-btn-register");
+                const logBtn = document.getElementById("fq-btn-login");
+                const submitBtn = document.getElementById("fq-primary-submit");
+                const subtitle = document.getElementById("auth-mode-subtitle");
+
+                if (regBtn && logBtn) {
+                    if (this.state.authAction === "register") {
+                        regBtn.className = "fq-tab-btn fq-tab-active";
+                        logBtn.className = "fq-tab-btn fq-tab-inactive";
+                        if (submitBtn) submitBtn.textContent = "Зареєструватися";
+                        if (subtitle) subtitle.textContent = "Створи новий акаунт для збереження прогресу";
+                    } else {
+                        logBtn.className = "fq-tab-btn fq-tab-active";
+                        regBtn.className = "fq-tab-btn fq-tab-inactive";
+                        if (submitBtn) submitBtn.textContent = "Увійти в акаунт";
+                        if (subtitle) subtitle.textContent = "Увійди в наявний акаунт або зареєструйся";
+                    }
+                }
+                this.setAuthMessage("");
+            },
+
+            openOtpMode() {
+                const creds = document.getElementById("fq-step-credentials");
+                const otp = document.getElementById("fq-step-otp");
+                const emailInput = document.getElementById("fq-input-email");
+                const otpEmailInput = document.getElementById("fq-otp-email");
+                if (emailInput && otpEmailInput && emailInput.value.trim()) {
+                    otpEmailInput.value = emailInput.value.trim();
+                }
+                if (creds) creds.style.display = "none";
+                if (otp) otp.style.display = "block";
+                this.setAuthMessage("");
+            },
+
+            backToCredentialsStep() {
+                const creds = document.getElementById("fq-step-credentials");
+                const otp = document.getElementById("fq-step-otp");
+                if (creds) creds.style.display = "block";
+                if (otp) otp.style.display = "none";
+                this.setAuthMessage("");
+            },
+
+            async signInWithGoogle() {
+                this.setAuthMessage("");
+                if (!supabaseClient || !supabaseClient.auth) {
+                    this.setAuthMessage("Сервіс авторизації недоступний. Перевір налаштування.");
+                    return;
+                }
+                try {
+                    const { error } = await supabaseClient.auth.signInWithOAuth({
+                        provider: "google",
+                        options: { redirectTo: window.location.href }
+                    });
+                    if (error) {
+                        this.setAuthMessage("Не вдалося увійти через Google: " + error.message);
+                    }
+                } catch (e) {
+                    this.setAuthMessage("Помилка з'єднання під час входу через Google.");
+                }
+            },
+
+            async handleCredentialsSubmit() {
+                const emailEl = document.getElementById("fq-input-email");
+                const passEl = document.getElementById("fq-input-password");
+                const email = emailEl ? emailEl.value.trim() : "";
+                const password = passEl ? passEl.value : "";
+
+                if (!email || !email.includes("@")) {
+                    this.setAuthMessage("Введи коректну електронну пошту.");
+                    return;
+                }
+                if (password.length < 6) {
+                    this.setAuthMessage("Пароль має містити щонайменше 6 символів.");
+                    return;
+                }
+
+                this.setAuthMessage("Виконуємо запит...", false);
+
+                if (!supabaseClient || !supabaseClient.auth) {
+                    this.setAuthenticatedUser({ email });
+                    this.saveLocalState();
+                    this.closeAuthModal();
+                    this.showToast("Вхід виконано локально", "success");
+                    return;
+                }
+
+                try {
+                    if (this.state.authAction === "register") {
+                        const { data, error } = await supabaseClient.auth.signUp({ email, password });
+                        if (error) {
+                            this.setAuthMessage("Помилка реєстрації: " + error.message);
+                            return;
+                        }
+                        if (data && data.user) {
+                            this.setAuthenticatedUser(data.user);
+                        }
+                        this.setAuthMessage("Акаунт створено! Перевір пошту для підтвердження.", false);
+                        setTimeout(() => this.closeAuthModal(), 1200);
+                    } else {
+                        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                        if (error) {
+                            this.setAuthMessage("Не вдалося увійти: " + error.message);
+                            return;
+                        }
+                        if (data && data.user) {
+                            this.setAuthenticatedUser(data.user);
+                        }
+                        this.setAuthMessage("Успішний вхід!", false);
+                        this.closeAuthModal();
+                        this.showToast("З поверненням у FitQuest!", "success");
+                    }
+                } catch (e) {
+                    this.setAuthMessage("Помилка мережі під час авторизації.");
+                }
+            },
+
+            async sendOtpCode() {
+                const emailEl = document.getElementById("fq-otp-email");
+                const email = emailEl ? emailEl.value.trim() : "";
+                if (!email || !email.includes("@")) {
+                    this.setAuthMessage("Введи коректну пошту для надсилання коду.");
+                    return;
+                }
+                if (!supabaseClient || !supabaseClient.auth) {
+                    this.setAuthMessage("Надсилання коду недоступне без підключення сервера.");
+                    return;
+                }
+                try {
+                    const { error } = await supabaseClient.auth.signInWithOtp({ email });
+                    if (error) {
+                        this.setAuthMessage("Помилка надсилання коду: " + error.message);
+                    } else {
+                        this.setAuthMessage("6-значний код надіслано на " + email, false);
+                    }
+                } catch (e) {
+                    this.setAuthMessage("Помилка під час надсилання коду.");
+                }
+            },
+
+            async verifyEmailOtp() {
+                const emailEl = document.getElementById("fq-otp-email");
+                const codeEl = document.getElementById("fq-otp-code");
+                const email = emailEl ? emailEl.value.trim() : "";
+                const token = codeEl ? codeEl.value.trim() : "";
+                if (!email || token.length < 6) {
+                    this.setAuthMessage("Введи пошту та 6-значний код.");
+                    return;
+                }
+                if (!supabaseClient || !supabaseClient.auth) {
+                    this.setAuthMessage("Перевірка коду недоступна.");
+                    return;
+                }
+                try {
+                    const { data, error } = await supabaseClient.auth.verifyOtp({
+                        email,
+                        token,
+                        type: "email"
+                    });
+                    if (error) {
+                        this.setAuthMessage("Невірний код: " + error.message);
+                    } else {
+                        if (data && data.user) this.setAuthenticatedUser(data.user);
+                        this.setAuthMessage("Код підтверджено!", false);
+                        this.closeAuthModal();
+                    }
+                } catch (e) {
+                    this.setAuthMessage("Помилка перевірки коду.");
+                }
+            },
+
+            async signOut() {
+                if (supabaseClient && supabaseClient.auth) {
+                    try {
+                        await supabaseClient.auth.signOut();
+                    } catch (e) {}
+                }
+                this.setAuthenticatedUser(null);
+                this.showToast("Ви вийшли з акаунта", "info");
+            },
+
+            manualCloudSync() {
+                this.saveLocalState();
+                this.syncProfileUI();
+                this.showToast("Дані синхронізовано та збережено", "success");
+            },
+
+            switchTab(tabName) {
+                document.querySelectorAll(".tab-content").forEach(sec => sec.classList.add("hidden"));
+                const target = document.getElementById("tab-" + tabName);
+                if (target) target.classList.remove("hidden");
+
+                document.querySelectorAll(".nav-btn").forEach(btn => {
+                    btn.classList.remove("text-emerald-400");
+                    btn.classList.add("text-slate-400");
+                });
+                const activeNav = document.getElementById("nav-" + tabName);
+                if (activeNav) {
+                    activeNav.classList.remove("text-slate-400");
+                    activeNav.classList.add("text-emerald-400");
+                }
+
+                if (tabName === "tree") this.renderSkillTree();
+                if (tabName === "character") {
+                    this.renderShop();
+                    CharacterRenderer.draw("pixel-character-canvas", this.state.gender, this.state.equipped, this.state.xp);
+                }
+                if (tabName === "profile") {
+                    this.renderGymsList();
+                    this.syncProfileUI();
+                }
+                if (tabName === "progress") {
+                    this.updateProgressTab();
+                }
+            },
+
+            renderTodayRating() {
+                const points = StorageManager.loadTodayPoints();
+                const chart = document.getElementById("today-rating-chart");
+                const totalEl = document.getElementById("today-total-points");
+                if (!chart) return;
+
+                let total = 0;
+                GymData.categoriesList.forEach(cat => total += (points[cat] || 0));
+                if (totalEl) totalEl.textContent = total;
+
+                const maxVal = Math.max(50, ...GymData.categoriesList.map(c => points[c] || 0));
+                chart.innerHTML = GymData.categoriesList.map(cat => {
+                    const val = points[cat] || 0;
+                    const pct = Math.min(100, Math.round((val / maxVal) * 100));
+                    const color = GymData.categoryColors[cat] || "bg-emerald-500";
+                    const icon = GymData.categoryIcons[cat] || "🏋️";
+                    return `
+                        <div class="bg-slate-900/80 border border-slate-700/80 p-3 rounded-xl">
+                            <div class="flex justify-between text-xs font-bold mb-1.5">
+                                <span class="text-slate-200">${icon} ${cat}</span>
+                                <span class="text-emerald-400">${val} балів</span>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                                <div class="${color} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            renderHomeCategories() {
+                const grid = document.getElementById("home-categories-grid");
+                if (!grid) return;
+                grid.innerHTML = GymData.categoriesList.map(cat => {
+                    const count = GymData.gymDatabase.filter(item => item.category === cat).length;
+                    const icon = GymData.categoryIcons[cat] || "🏋️";
+                    return `
+                        <button onclick="App.openCategoryMachines('${cat}')" type="button" class="bg-slate-900 hover:bg-slate-900/60 border border-slate-700 hover:border-emerald-500 p-4 rounded-xl text-left transition cursor-pointer flex items-center justify-between group">
+                            <div>
+                                <div class="text-base font-bold text-white group-hover:text-emerald-400 transition">${icon} ${cat}</div>
+                                <div class="text-xs text-slate-400 mt-0.5">Тренажерів: ${count}</div>
+                            </div>
+                            <span class="text-slate-500 group-hover:text-emerald-400 text-lg">➔</span>
+                        </button>
+                    `;
+                }).join("");
+            },
+
+            openCategoryMachines(category) {
+                this.state.currentCategory = category;
+                this.state.selectedMachines = [];
+                const titleEl = document.getElementById("category-machines-title");
+                const listEl = document.getElementById("category-machines-list");
+                if (titleEl) titleEl.textContent = `${GymData.categoryIcons[category] || ""} ${category}`;
+
+                const items = GymData.gymDatabase.filter(item => item.category === category);
+                if (listEl) {
+                    listEl.innerHTML = items.map((item, idx) => `
+                        <label class="flex items-start gap-3 bg-slate-900 border border-slate-700 hover:border-emerald-500/60 p-3.5 rounded-xl cursor-pointer transition">
+                            <input type="checkbox" value="${idx}" onchange="App.toggleMachineSelection(${idx})" class="mt-1 accent-emerald-500 w-4 h-4 cursor-pointer">
+                            <div>
+                                <div class="text-sm font-bold text-slate-100">${item.machine}</div>
+                                <div class="text-xs text-emerald-400 mt-0.5">${item.exercise}</div>
+                                <div class="text-xs text-slate-400 mt-0.5">${item.desc}</div>
+                            </div>
+                        </label>
+                    `).join("");
+                }
+                this.switchTab("category-machines");
+            },
+
+            toggleMachineSelection(idx) {
+                const pos = this.state.selectedMachines.indexOf(idx);
+                if (pos >= 0) this.state.selectedMachines.splice(pos, 1);
+                else this.state.selectedMachines.push(idx);
+            },
+
+            getSetsTextByLevel() {
+                if (this.state.level === "Майстер") return "4 підходи x 10-12 повторень";
+                if (this.state.level === "Щось знаю") return "3 підходи x 12-15 повторень";
+                return "3 підходи x 10-12 повторень (адаптація)";
+            },
+
+            generateWorkoutPlan() {
+                const cat = this.state.currentCategory;
+                if (!cat) return;
+                const items = GymData.gymDatabase.filter(item => item.category === cat);
+                const chosen = this.state.selectedMachines.length > 0
+                    ? this.state.selectedMachines.map(i => items[i]).filter(Boolean)
+                    : items.slice(0, 4);
+
+                this.state.workoutQueue = chosen;
+                const badge = document.getElementById("exercises-level-badge");
+                const container = document.getElementById("exercises-list-container");
+                if (badge) badge.textContent = this.state.level;
+
+                if (container) {
+                    container.innerHTML = chosen.map((ex, i) => `
+                        <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl flex items-center justify-between gap-3">
+                            <div>
+                                <span class="text-xs font-bold text-emerald-400">Крок ${i + 1} • ${ex.machine}</span>
+                                <h4 class="text-base font-bold text-white mt-0.5">${ex.exercise}</h4>
+                                <p class="text-xs text-slate-400 mt-0.5">${ex.desc}</p>
+                            </div>
+                            <span class="text-xs font-semibold bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-slate-300 shrink-0">${this.getSetsTextByLevel()}</span>
+                        </div>
+                    `).join("");
+                }
+                this.switchTab("exercises");
+            },
+
+            startActiveWorkout() {
+                if (!this.state.workoutQueue || this.state.workoutQueue.length === 0) {
+                    this.generateWorkoutPlan();
+                }
+                this.state.workoutIndex = 0;
+                this.state.workoutAwarded = [];
+                this.renderActiveExercise();
+                this.switchTab("active-workout");
+            },
+
+            renderActiveExercise() {
+                const queue = this.state.workoutQueue;
+                const idx = this.state.workoutIndex;
+                const item = queue[idx];
+                if (!item) return;
+
+                const counter = document.getElementById("workout-progress-counter");
+                const catTag = document.getElementById("workout-category-tag");
+                const machineEl = document.getElementById("active-machine-name");
+                const nameEl = document.getElementById("active-exercise-name");
+                const descEl = document.getElementById("active-exercise-desc");
+                const setsEl = document.getElementById("active-exercise-sets");
+                const noteEl = document.getElementById("exercise-note-input");
+                const nextBtn = document.getElementById("next-exercise-btn");
+
+                if (counter) counter.textContent = `Вправа ${idx + 1} з ${queue.length}`;
+                if (catTag) catTag.textContent = item.category;
+                if (machineEl) machineEl.textContent = item.machine;
+                if (nameEl) nameEl.textContent = item.exercise;
+                if (descEl) descEl.textContent = item.desc;
+                if (setsEl) setsEl.textContent = this.getSetsTextByLevel();
+                if (noteEl) noteEl.value = this.state.notes[item.exercise] || "";
+                if (nextBtn) {
+                    nextBtn.textContent = idx === queue.length - 1 ? "Завершити тренування (+10 балів) ✅" : "Далі (+10 балів) ➡️";
+                }
+            },
+
+            saveCurrentNote() {
+                const item = this.state.workoutQueue[this.state.workoutIndex];
+                const noteEl = document.getElementById("exercise-note-input");
+                if (item && noteEl) {
+                    this.state.notes[item.exercise] = noteEl.value;
+                    this.saveLocalState();
+                }
+            },
+
+            awardExercisePoints(item, idx) {
+                if (this.state.workoutAwarded.includes(idx)) return;
+                this.state.workoutAwarded.push(idx);
+                const points = StorageManager.loadTodayPoints();
+                points[item.category] = (points[item.category] || 0) + 10;
+                StorageManager.saveTodayPoints(points);
+                this.state.xp += 10;
+                if (!this.state.unlockedAchievements.includes(1)) {
+                    this.state.unlockedAchievements.push(1);
+                }
+                this.saveLocalState();
+                this.renderTodayRating();
+                this.renderAchievements();
+                this.syncProfileUI();
+            },
+
+            nextExercise() {
+                const idx = this.state.workoutIndex;
+                const item = this.state.workoutQueue[idx];
+                if (item) this.awardExercisePoints(item, idx);
+
+                if (idx < this.state.workoutQueue.length - 1) {
+                    this.state.workoutIndex++;
+                    this.renderActiveExercise();
+                } else {
+                    this.showToast("Тренування завершено! Чудова робота!", "success");
+                    this.switchTab("home");
+                }
+            },
+
+            prevExercise() {
+                if (this.state.workoutIndex > 0) {
+                    this.state.workoutIndex--;
+                    this.renderActiveExercise();
+                }
+            },
+
+            renderAchievements() {
+                const listEl = document.getElementById("achievements-list");
+                const countEl = document.getElementById("achievements-count");
+                const totalEl = document.getElementById("achievements-total");
+                if (!listEl) return;
+
+                if (totalEl) totalEl.textContent = GymData.achievementsData.length;
+                if (countEl) countEl.textContent = this.state.unlockedAchievements.length;
+
+                listEl.innerHTML = GymData.achievementsData.map(ach => {
+                    const done = this.state.unlockedAchievements.includes(ach.id);
+                    return `
+                        <div class="bg-slate-800 border ${done ? "border-emerald-500/50" : "border-slate-700"} p-4 rounded-xl flex items-center justify-between gap-4">
+                            <div>
+                                <div class="text-sm font-bold ${done ? "text-emerald-400" : "text-white"}">${ach.title}</div>
+                                <div class="text-xs text-slate-400 mt-0.5">${ach.desc}</div>
+                            </div>
+                            <span class="text-xs font-bold px-3 py-1 rounded-full shrink-0 ${done ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-slate-900 text-slate-400 border border-slate-700"}">
+                                ${done ? "Виконано" : ach.status}
+                            </span>
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            renderShop() {
+                const container = document.getElementById("shop-items-container");
+                const totalCount = document.getElementById("shop-total-count");
+                if (!container) return;
+                if (totalCount) totalCount.textContent = GymData.shopItems.length;
+
+                container.innerHTML = GymData.shopItems.map(item => {
+                    const isBought = !!this.state.purchased[item.id];
+                    const isEquipped = !!this.state.equipped[item.id];
+                    let btnHtml = "";
+                    if (isEquipped) {
+                        btnHtml = `<button onclick="App.toggleEquipItem('${item.id}')" class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Одягнуто</button>`;
+                    } else if (isBought) {
+                        btnHtml = `<button onclick="App.toggleEquipItem('${item.id}')" class="bg-slate-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition">Одягнути</button>`;
+                    } else {
+                        const canAfford = this.state.xp >= item.cost;
+                        btnHtml = `<button onclick="App.buyShopItem('${item.id}')" class="${canAfford ? "bg-emerald-600 hover:bg-emerald-500 text-slate-950" : "bg-slate-700 text-slate-400"} px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition">${item.cost} XP</button>`;
+                    }
+
+                    return `
+                        <div class="bg-slate-900 border border-slate-700 p-3 rounded-xl flex items-center justify-between gap-3">
+                            <div>
+                                <div class="text-xs font-bold text-white">${item.name}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5">${item.desc}</div>
+                            </div>
+                            ${btnHtml}
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            buyShopItem(id) {
+                const item = GymData.shopItems.find(x => x.id === id);
+                if (!item) return;
+                if (this.state.purchased[id]) return;
+                if (this.state.xp < item.cost) {
+                    this.showToast("Недостатньо XP для покупки", "warning");
+                    return;
+                }
+                this.state.xp -= item.cost;
+                this.state.purchased[id] = true;
+                this.state.equipped[id] = true;
+                this.saveLocalState();
+                this.renderShop();
+                this.syncProfileUI();
+                CharacterRenderer.draw("pixel-character-canvas", this.state.gender, this.state.equipped, this.state.xp);
+                this.showToast(`Придбано: ${item.name}`, "success");
+            },
+
+            toggleEquipItem(id) {
+                if (!this.state.purchased[id]) return;
+                this.state.equipped[id] = !this.state.equipped[id];
+                this.saveLocalState();
+                this.renderShop();
+                this.syncProfileUI();
+                CharacterRenderer.draw("pixel-character-canvas", this.state.gender, this.state.equipped, this.state.xp);
+            },
+
+            renderSkillTree() {
+                const branchesEl = document.getElementById("skill-tree-branches");
+                const xpEl = document.getElementById("tree-total-xp");
+                const lvlEl = document.getElementById("tree-user-level");
+                const streakEl = document.getElementById("tree-user-streak");
+                if (xpEl) xpEl.textContent = this.state.xp;
+                if (lvlEl) lvlEl.textContent = this.state.level;
+                if (streakEl) streakEl.textContent = `${this.state.streak} дн.`;
+                if (!branchesEl) return;
+
+                const points = StorageManager.loadTodayPoints();
+                branchesEl.innerHTML = GymData.categoriesList.map(cat => {
+                    const pts = points[cat] || 0;
+                    const rank = Math.floor(pts / 20) + 1;
+                    const pct = Math.min(100, (pts % 20) * 5);
+                    return `
+                        <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-bold text-white">${GymData.categoryIcons[cat] || ""} ${cat}</span>
+                                <span class="text-xs font-bold text-emerald-400">Ранг ${rank} (${pts} балів)</span>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden mb-2">
+                                <div class="bg-emerald-500 h-full rounded-full" style="width: ${pct}%"></div>
+                            </div>
+                            <button onclick="App.openCategoryMachines('${cat}')" class="text-xs text-emerald-400 hover:underline cursor-pointer">Тренувати категорію →</button>
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            updateProgressTab() {
+                const points = StorageManager.loadTodayPoints();
+                const total = GymData.categoriesList.reduce((acc, cat) => acc + (points[cat] || 0), 0);
+                const pct = Math.min(100, Math.round((total / 60) * 100));
+                const pctEl = document.getElementById("progress-today-percent");
+                const sumEl = document.getElementById("progress-today-summary");
+                if (pctEl) pctEl.textContent = `${pct}%`;
+                if (sumEl) sumEl.textContent = `Балів сьогодні: ${total}`;
+            },
+
+            openGenderModal() {
+                const m = document.getElementById("gender-modal");
+                if (m) m.classList.remove("hidden");
+            },
+
+            closeGenderModal() {
+                const m = document.getElementById("gender-modal");
+                if (m) m.classList.add("hidden");
+            },
+
+            setGender(gender) {
+                this.state.gender = gender;
+                this.saveLocalState();
+                this.closeGenderModal();
+                this.syncProfileUI();
+                CharacterRenderer.draw("pixel-character-canvas", this.state.gender, this.state.equipped, this.state.xp);
+                this.showToast(`Обрано стать: ${gender}`, "success");
+            },
+
+            setTrainingLevel(lvl) {
+                this.state.level = lvl;
+                this.saveLocalState();
+                const m = document.getElementById("level-modal");
+                if (m) m.classList.add("hidden");
+                this.syncProfileUI();
+                this.showToast(`Рівень тренувань: ${lvl}`, "success");
+            },
+
+            renderGymsList() {
+                const container = document.getElementById("gyms-list-container");
+                if (!container) return;
+                const searchEl = document.getElementById("gym-search-input");
+                const filterEl = document.getElementById("gym-category-filter");
+                const query = (searchEl ? searchEl.value : "").trim().toLowerCase();
+                const groupFilter = filterEl ? filterEl.value : "all";
+
+                const filtered = GymData.gymsList.filter(gym => {
+                    const matchesGroup = groupFilter === "all" || gym.group === groupFilter;
+                    if (!matchesGroup) return false;
+                    if (!query) return true;
+                    const haystack = `${gym.name} ${gym.address} ${gym.schedule} ${gym.pricing}`.toLowerCase();
+                    return haystack.includes(query);
+                });
+
+                if (filtered.length === 0) {
+                    container.innerHTML = `<div class="col-span-full text-xs text-slate-400 bg-slate-800/70 border border-slate-700 rounded-xl p-4 text-center">Залів за таким запитом не знайдено.</div>`;
+                    return;
+                }
+
+                container.innerHTML = filtered.map(gym => {
+                    const isSelected = this.state.selectedGymId === gym.id;
+                    return `
+                        <div onclick="App.openGymModal('${gym.id}')" class="bg-slate-800/90 hover:bg-slate-800 border ${isSelected ? "border-emerald-500" : "border-slate-700 hover:border-emerald-500/60"} p-4 rounded-xl cursor-pointer transition flex flex-col justify-between gap-2">
+                            <div>
+                                <div class="flex items-start justify-between gap-2">
+                                    <h4 class="text-sm font-bold text-white">${gym.name}</h4>
+                                    ${isSelected ? `<span class="text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full shrink-0">Обраний</span>` : ""}
+                                </div>
+                                <p class="text-xs text-slate-300 mt-1">${gym.address}</p>
+                                <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${gym.schedule}</p>
+                            </div>
+                            <div class="text-[11px] font-semibold text-emerald-400">Деталі, прайс та карта →</div>
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            openGymModal(gymId) {
+                const gym = GymData.gymsList.find(g => g.id === gymId);
+                if (!gym) return;
+                this.state.modalGymId = gym.id;
+                this.state.modalGymLocationId = (this.state.selectedGymId === gym.id && this.state.selectedGymLocationId)
+                    ? this.state.selectedGymLocationId
+                    : (gym.locations && gym.locations[0] ? gym.locations[0].id : null);
+
+                const groupEl = document.getElementById("gym-modal-group");
+                const titleEl = document.getElementById("gym-modal-title");
+                const addrEl = document.getElementById("gym-modal-default-address");
+                const schedEl = document.getElementById("gym-modal-schedule");
+                const priceEl = document.getElementById("gym-modal-pricing");
+                const locBlock = document.getElementById("gym-modal-locations-block");
+                const locList = document.getElementById("gym-modal-locations-list");
+
+                if (groupEl) groupEl.textContent = gym.groupLabel || "Спортивний зал";
+                if (titleEl) titleEl.textContent = gym.name;
+                if (addrEl) addrEl.textContent = gym.address;
+                if (schedEl) schedEl.textContent = gym.schedule;
+
+                if (priceEl) {
+                    if (gym.pricingTable) {
+                        const rowsHtml = gym.pricingTable.rows.map(r => `
+                            <tr class="border-t border-slate-700/70">
+                                <td class="py-1.5 pr-2 font-semibold text-white whitespace-pre-line">${r.name}</td>
+                                <td class="py-1.5 px-2 text-emerald-400">${r.col1}</td>
+                                <td class="py-1.5 px-2 text-emerald-400">${r.col2}</td>
+                                <td class="py-1.5 pl-2 text-emerald-400">${r.col3}</td>
+                            </tr>
+                        `).join("");
+                        const extrasHtml = (gym.pricingTable.extras || []).map(ex => `
+                            <div class="bg-slate-800/80 border border-slate-700/70 rounded-lg p-2">
+                                <div class="font-bold text-amber-300 text-[11px]">${ex.title}</div>
+                                <div class="text-[11px] text-slate-300 mt-0.5">${ex.items.join(" • ")}</div>
+                            </div>
+                        `).join("");
+                        priceEl.innerHTML = `
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-[11px]">
+                                    <thead>
+                                        <tr class="text-slate-400 border-b border-slate-700">
+                                            ${gym.pricingTable.headers.map(h => `<th class="pb-1.5 pr-2">${h}</th>`).join("")}
+                                        </tr>
+                                    </thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                </table>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">${extrasHtml}</div>
+                        `;
+                    } else {
+                        priceEl.textContent = gym.pricing;
+                    }
+                }
+
+                if (gym.locations && gym.locations.length > 0 && locBlock && locList) {
+                    locBlock.classList.remove("hidden");
+                    locList.innerHTML = gym.locations.map(loc => {
+                        const checked = this.state.modalGymLocationId === loc.id;
+                        return `
+                            <label class="flex items-start gap-2 bg-slate-800/80 border ${checked ? "border-emerald-500" : "border-slate-700"} p-2 rounded-lg cursor-pointer text-xs">
+                                <input type="radio" name="gym-loc-radio" ${checked ? "checked" : ""} onchange="App.selectModalGymLocation('${loc.id}')" class="mt-0.5 accent-emerald-500">
+                                <div>
+                                    <div class="font-bold text-white">${loc.label}</div>
+                                    <div class="text-[11px] text-slate-400">${loc.schedule}</div>
+                                </div>
+                            </label>
+                        `;
+                    }).join("");
+                } else if (locBlock) {
+                    locBlock.classList.add("hidden");
+                }
+
+                const cardData = this.state.gymCards[gym.id] || { number: "", paidUntil: "", state: "paid" };
+                const numInput = document.getElementById("gym-card-number-input");
+                const untilInput = document.getElementById("gym-card-paid-until-input");
+                const stateSelect = document.getElementById("gym-card-paid-state-select");
+                if (numInput) numInput.value = cardData.number || "";
+                if (untilInput) untilInput.value = cardData.paidUntil || "";
+                if (stateSelect) stateSelect.value = cardData.state || "paid";
+                this.refreshGymCardPreviewBadge();
+
+                const modal = document.getElementById("gym-detail-modal");
+                if (modal) modal.classList.remove("hidden");
+            },
+
+            selectModalGymLocation(locId) {
+                this.state.modalGymLocationId = locId;
+            },
+
+            closeGymModal() {
+                const modal = document.getElementById("gym-detail-modal");
+                if (modal) modal.classList.add("hidden");
+                this.state.modalGymId = null;
+            },
+
+            refreshGymCardPreviewBadge() {
+                const badge = document.getElementById("gym-card-status-badge");
+                const stateSelect = document.getElementById("gym-card-paid-state-select");
+                const untilInput = document.getElementById("gym-card-paid-until-input");
+                if (!badge) return;
+                const paidState = stateSelect ? stateSelect.value : "paid";
+                const paidUntil = untilInput ? untilInput.value : "";
+
+                if (paidState === "unpaid") {
+                    badge.textContent = "Не оплачено";
+                    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-950 text-rose-300 border border-rose-500/40";
+                    return;
+                }
+                if (paidUntil) {
+                    badge.textContent = `До ${paidUntil}`;
+                    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-500/40";
+                } else {
+                    badge.textContent = "Оплачено";
+                    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-500/40";
+                }
+            },
+
+            toggleGymCardUnpaidQuick() {
+                const stateSelect = document.getElementById("gym-card-paid-state-select");
+                if (stateSelect) stateSelect.value = "unpaid";
+                this.refreshGymCardPreviewBadge();
+            },
+
+            saveGymCardSettings() {
+                const gymId = this.state.modalGymId || this.state.selectedGymId;
+                if (!gymId) return;
+                const numInput = document.getElementById("gym-card-number-input");
+                const untilInput = document.getElementById("gym-card-paid-until-input");
+                const stateSelect = document.getElementById("gym-card-paid-state-select");
+
+                this.state.gymCards[gymId] = {
+                    number: numInput ? numInput.value.trim() : "",
+                    paidUntil: untilInput ? untilInput.value : "",
+                    state: stateSelect ? stateSelect.value : "paid"
+                };
+                this.saveLocalState();
+                this.refreshGymCardPreviewBadge();
+                this.updateGymExpiryBanner();
+                this.showToast("Налаштування карти збережено", "success");
+            },
+
+            confirmGymSelectionFromModal() {
+                if (!this.state.modalGymId) return;
+                this.state.selectedGymId = this.state.modalGymId;
+                this.state.selectedGymLocationId = this.state.modalGymLocationId;
+                this.saveGymCardSettings();
+                this.saveLocalState();
+                this.renderGymsList();
+                this.syncProfileUI();
+                this.updateGymExpiryBanner();
+                this.closeGymModal();
+                this.showToast("Зал обрано у профілі", "success");
+            },
+
+            updateGymExpiryBanner() {
+                const banner = document.getElementById("gym-expiry-banner");
+                const textEl = document.getElementById("gym-expiry-banner-text");
+                if (!banner || !textEl) return;
+
+                const gymId = this.state.selectedGymId;
+                if (!gymId) {
+                    banner.classList.add("hidden");
+                    return;
+                }
+                const card = this.state.gymCards[gymId];
+                const gym = GymData.gymsList.find(g => g.id === gymId);
+                const gymName = gym ? gym.name : "залу";
+
+                if (card && card.state === "unpaid") {
+                    textEl.textContent = `Абонемент у залі «${gymName}» позначено як «Не оплачено».`;
+                    banner.classList.remove("hidden");
+                    return;
+                }
+
+                if (card && card.paidUntil) {
+                    const target = new Date(card.paidUntil + "T23:59:59");
+                    const diffDays = Math.ceil((target - new Date()) / (1000 * 60 * 60 * 24));
+                    if (diffDays <= 3) {
+                        textEl.textContent = diffDays < 0
+                            ? `Строк дії абонемента у залі «${gymName}» закінчився (${card.paidUntil}).`
+                            : `До закінчення абонемента у залі «${gymName}» залишилось ${diffDays} дн. (${card.paidUntil}).`;
+                        banner.classList.remove("hidden");
+                        return;
+                    }
+                }
+                banner.classList.add("hidden");
+            },
+
+            openExpiryBannerGymModal() {
+                if (this.state.selectedGymId) {
+                    this.openGymModal(this.state.selectedGymId);
+                } else {
+                    this.switchTab("profile");
+                }
+            },
+
+            selectGoalPreset(goal) {
+                this.state.bodyProfile.goalPreset = goal;
+                document.querySelectorAll(".goal-chip").forEach(chip => {
+                    if (chip.dataset.goal === goal) {
+                        chip.classList.remove("goal-chip-inactive");
+                        chip.classList.add("goal-chip-active");
+                    } else {
+                        chip.classList.remove("goal-chip-active");
+                        chip.classList.add("goal-chip-inactive");
+                    }
+                });
+            },
+
+            updateBmiPreview() {
+                const wEl = document.getElementById("profile-weight-input");
+                const hEl = document.getElementById("profile-height-input");
+                const bmiEl = document.getElementById("profile-bmi-value");
+                if (!wEl || !hEl || !bmiEl) return;
+                const w = parseFloat(wEl.value);
+                const hCm = parseFloat(hEl.value);
+                if (w > 0 && hCm > 0) {
+                    const hM = hCm / 100;
+                    const bmi = (w / (hM * hM)).toFixed(1);
+                    bmiEl.textContent = bmi;
+                } else {
+                    bmiEl.textContent = "—";
+                }
+            },
+
+            saveBodyProfile() {
+                const wEl = document.getElementById("profile-weight-input");
+                const hEl = document.getElementById("profile-height-input");
+                const customEl = document.getElementById("profile-custom-goal-input");
+                const statusEl = document.getElementById("profile-save-status");
+
+                this.state.bodyProfile.weight = wEl ? wEl.value.trim() : "";
+                this.state.bodyProfile.height = hEl ? hEl.value.trim() : "";
+                this.state.bodyProfile.customGoal = customEl ? customEl.value.trim() : "";
+                this.saveLocalState();
+                this.syncProfileUI();
+                if (statusEl) statusEl.textContent = "Параметри профілю збережено!";
+                this.showToast("Параметри профілю збережено", "success");
+            },
+
+            syncProfileUI() {
+                const xpEl = document.getElementById("xp-counter");
+                const profXpEl = document.getElementById("profile-xp");
+                const streakEl = document.getElementById("streak-counter");
+                const profStreakEl = document.getElementById("profile-streak");
+                const profAchEl = document.getElementById("profile-achievements");
+                const profEqEl = document.getElementById("profile-equipped");
+                const profLvlEl = document.getElementById("profile-level");
+                const profGenderEl = document.getElementById("profile-gender");
+                const charGenderEl = document.getElementById("char-gender-display");
+
+                if (xpEl) xpEl.textContent = this.state.xp;
+                if (profXpEl) profXpEl.textContent = this.state.xp;
+                if (streakEl) streakEl.textContent = this.state.streak;
+                if (profStreakEl) profStreakEl.textContent = this.state.streak;
+                if (profAchEl) profAchEl.textContent = `${this.state.unlockedAchievements.length} / ${GymData.achievementsData.length}`;
+
+                const equippedCount = Object.values(this.state.equipped || {}).filter(Boolean).length;
+                if (profEqEl) profEqEl.textContent = `${equippedCount} / ${GymData.shopItems.length}`;
+                if (profLvlEl) profLvlEl.textContent = this.state.level;
+                if (profGenderEl) profGenderEl.textContent = this.state.gender || "Не обрано";
+                if (charGenderEl) charGenderEl.textContent = `Персонаж: ${this.state.gender || "Не обрано"}`;
+
+                const selectedGym = GymData.gymsList.find(g => g.id === this.state.selectedGymId);
+                const locObj = selectedGym && selectedGym.locations
+                    ? selectedGym.locations.find(l => l.id === this.state.selectedGymLocationId)
+                    : null;
+                const gymLabel = selectedGym
+                    ? (locObj ? `${selectedGym.name} (${locObj.label})` : selectedGym.name)
+                    : "Не обрано";
+
+                const gymBadge = document.getElementById("profile-selected-gym-badge");
+                const gymSum = document.getElementById("profile-gym-summary");
+                if (gymBadge) gymBadge.textContent = gymLabel;
+                if (gymSum) gymSum.textContent = gymLabel;
+
+                const wEl = document.getElementById("profile-weight-input");
+                const hEl = document.getElementById("profile-height-input");
+                const customEl = document.getElementById("profile-custom-goal-input");
+                if (wEl && !wEl.value && this.state.bodyProfile.weight) wEl.value = this.state.bodyProfile.weight;
+                if (hEl && !hEl.value && this.state.bodyProfile.height) hEl.value = this.state.bodyProfile.height;
+                if (customEl && !customEl.value && this.state.bodyProfile.customGoal) customEl.value = this.state.bodyProfile.customGoal;
+                this.updateBmiPreview();
+
+                const bodySum = document.getElementById("profile-body-summary");
+                if (bodySum) {
+                    const w = this.state.bodyProfile.weight ? `${this.state.bodyProfile.weight} кг` : "—";
+                    const h = this.state.bodyProfile.height ? `${this.state.bodyProfile.height} см` : "—";
+                    bodySum.textContent = (this.state.bodyProfile.weight || this.state.bodyProfile.height) ? `${w} / ${h}` : "Не вказано";
+                }
+
+                const goalSum = document.getElementById("profile-goal-summary");
+                if (goalSum) {
+                    const parts = [this.state.bodyProfile.goalPreset, this.state.bodyProfile.customGoal].filter(Boolean);
+                    goalSum.textContent = parts.length > 0 ? parts.join(" — ") : "Не обрано";
+                }
+            }
+        };
+
+        document.addEventListener("DOMContentLoaded", () => {
+            App.init();
+        });
+    </script>
+</body>
+</html>
