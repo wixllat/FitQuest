@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FitQuest RPG</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23059669'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36'%3E%F0%9F%8F%8B%3C/text%3E%3C/svg%3E">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
@@ -14,6 +15,43 @@
         .toast-animate {
             animation: slideDown 0.3s ease-out forwards;
         }
+        .fq-tab-btn {
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+        }
+        .fq-tab-active {
+            background-color: #10b981;
+            color: #020617;
+            border-color: #34d399;
+        }
+        .fq-tab-inactive {
+            background-color: transparent;
+            color: #94a3b8;
+            border-color: transparent;
+        }
+        .fq-tab-inactive:hover {
+            color: #ffffff;
+            background-color: #1e293b;
+        }
+        .goal-chip-active {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+            border-color: #10b981;
+        }
+        .goal-chip-inactive {
+            background-color: #0f172a;
+            color: #cbd5e1;
+            border-color: #334155;
+        }
+        .goal-chip-inactive:hover {
+            border-color: #10b981;
+            color: #ffffff;
+        }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col relative">
@@ -21,12 +59,14 @@
     <!-- КОНТЕЙНЕР ДЛЯ СПОВІЩЕНЬ (ТОСТІВ) ЗВЕРХУ -->
     <div id="toast-container" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 w-full max-w-md px-4 pointer-events-none"></div>
 
-    <!-- МОДАЛЬНЕ ВІКНО АВТЕНТИФІКАЦІЇ (GOOGLE + ПОШТА З 6-ЗНАЧНИМ КОДОМ) -->
+    <!-- МОДАЛЬНЕ ВІКНО АВТЕНТИФІКАЦІЇ -->
     <div id="auth-modal" class="fixed inset-0 bg-black/90 flex items-center justify-center z-50 p-4">
-        <div class="bg-slate-800 p-6 rounded-2xl max-w-md w-full border border-slate-700 shadow-2xl">
+        <div class="bg-slate-800 p-6 rounded-2xl max-w-md w-full border border-slate-700 shadow-2xl relative">
+            <button onclick="App.closeAuthModal()" type="button" title="Закрити вікно" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold leading-none cursor-pointer">&times;</button>
+
             <div class="text-center mb-5">
                 <h2 class="text-2xl font-extrabold text-emerald-400">FIT<span class="text-white">QUEST</span> ВХІД</h2>
-                <p class="text-slate-400 text-xs mt-1">Увійди через Google або підтвердь пошту 6-значним кодом</p>
+                <p id="auth-mode-subtitle" class="text-slate-400 text-xs mt-1">Увійди в наявний акаунт або зареєструйся</p>
             </div>
 
             <!-- Вхід через Google -->
@@ -46,46 +86,149 @@
                 <div class="flex-grow border-t border-slate-700"></div>
             </div>
 
-            <!-- Перемикач режиму пошти -->
-            <div class="grid grid-cols-2 gap-2 bg-slate-900 p-1 rounded-xl mb-4 border border-slate-700 text-xs font-bold">
-                <button id="auth-mode-signup" onclick="App.setAuthMode('signup')" type="button" class="py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition">Реєстрація</button>
-                <button id="auth-mode-otp" onclick="App.setAuthMode('otp')" type="button" class="py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition">Вхід за кодом</button>
-            </div>
-
-            <!-- Крок 1: Ввід пошти (та пароля для реєстрації) -->
-            <div id="auth-email-step" class="space-y-3">
-                <div>
-                    <label class="block text-xs text-slate-300 font-semibold mb-1">Електронна пошта</label>
-                    <input id="auth-email-input" type="email" placeholder="hero@example.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
-                </div>
-                <div id="auth-password-group">
-                    <label class="block text-xs text-slate-300 font-semibold mb-1">Пароль (мін. 6 символів)</label>
-                    <input id="auth-password-input" type="password" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
-                </div>
-                <button id="auth-send-code-btn" onclick="App.sendEmailCode()" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg">
-                    Надіслати код на пошту
+            <!-- ВИБІР ЗВЕРХУ: РЕЄСТРАЦІЯ АБО АВТОРИЗАЦІЯ -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #0f172a; padding: 6px; border-radius: 12px; border: 1px solid #334155; margin-bottom: 16px;">
+                <button id="fq-btn-register" onclick="App.switchAuthAction('register')" type="button" class="fq-tab-btn fq-tab-inactive">
+                    Реєстрація
+                </button>
+                <button id="fq-btn-login" onclick="App.switchAuthAction('login')" type="button" class="fq-tab-btn fq-tab-active">
+                    Авторизація
                 </button>
             </div>
 
-            <!-- Крок 2: Ввід 6-значного OTP-коду -->
-            <div id="auth-otp-step" class="space-y-3 hidden">
-                <p id="auth-otp-hint" class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl">
-                    Ми надіслали 6-значний код підтвердження на вашу пошту.
-                </p>
-                <div>
-                    <label class="block text-xs text-slate-300 font-semibold mb-1">6-значний код підтвердження</label>
-                    <input id="auth-otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-lg font-extrabold tracking-widest text-emerald-400 focus:outline-none focus:border-emerald-500">
+            <!-- Крок 1: Форма пошти + пароля -->
+            <div id="fq-step-credentials" style="display: block;">
+                <div style="margin-bottom: 12px;">
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">Електронна пошта</label>
+                    <input id="fq-input-email" type="email" placeholder="hero@example.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
                 </div>
+
+                <div style="margin-bottom: 14px;">
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">Пароль (мін. 6 символів)</label>
+                    <input id="fq-input-password" type="password" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <button id="fq-primary-submit" onclick="App.handleCredentialsSubmit()" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg">
+                    Увійти в акаунт
+                </button>
+
+                <button onclick="App.openOtpMode()" type="button" class="w-full mt-2.5 bg-slate-900 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold py-2.5 rounded-xl text-xs transition cursor-pointer">
+                    Увійти 6-значним кодом на пошту
+                </button>
+            </div>
+
+            <!-- Крок 2: Вхід / підтвердження 6-значним кодом -->
+            <div id="fq-step-otp" style="display: none;">
+                <p id="fq-otp-hint" class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl mb-3">
+                    Введи пошту та натисни «Надіслати код», або введи 6-значний код з листа.
+                </p>
+
+                <div style="margin-bottom: 12px;">
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">Електронна пошта</label>
+                    <input id="fq-otp-email" type="email" placeholder="hero@example.com" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <button onclick="App.sendOtpCode()" type="button" class="w-full mb-3 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
+                    Надіслати 6-значний код
+                </button>
+
+                <div style="margin-bottom: 12px;">
+                    <label class="block text-xs text-slate-300 font-semibold mb-1">6-значний код підтвердження</label>
+                    <input id="fq-otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-lg font-extrabold tracking-widest text-emerald-400 focus:outline-none focus:border-emerald-500">
+                </div>
+
                 <button onclick="App.verifyEmailOtp()" type="button" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer shadow-lg">
                     Підтвердити код та увійти
                 </button>
-                <div class="flex justify-between items-center text-xs pt-1">
-                    <button onclick="App.backToEmailStep()" type="button" class="text-slate-400 hover:text-slate-200 cursor-pointer">⬅️ Змінити пошту</button>
-                    <button onclick="App.sendEmailCode()" type="button" class="text-emerald-400 hover:text-emerald-300 cursor-pointer">Надіслати ще раз</button>
+
+                <div class="mt-3 text-center">
+                    <button onclick="App.backToCredentialsStep()" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">
+                        ⬅️ Повернутися до входу поштою і паролем
+                    </button>
                 </div>
             </div>
 
-            <p id="auth-status-msg" class="text-xs text-center mt-3 min-h-[1.25rem] text-rose-400"></p>
+            <p id="fq-auth-message" class="text-xs text-center mt-3 min-h-[1.25rem] text-rose-400"></p>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО УПРАВЛІННЯ ЗАЛОМ, ЛОКАЦІЄЮ ТА КАРТОЮ АБОНЕМЕНТА -->
+    <div id="gym-detail-modal" class="fixed inset-0 bg-black/85 flex items-start sm:items-center justify-center z-50 p-2.5 sm:p-4 hidden overflow-y-auto">
+        <div class="bg-slate-800 p-4 sm:p-5 rounded-2xl max-w-lg w-full border border-slate-700 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto">
+            <button onclick="App.closeGymModal()" type="button" title="Закрити вікно" class="absolute top-3 right-3 text-slate-400 hover:text-white text-xl font-bold leading-none cursor-pointer w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-700/70">&times;</button>
+
+            <div class="pr-8 mb-3">
+                <span id="gym-modal-group" class="text-[10px] uppercase tracking-wider text-slate-400 block leading-tight">Категорія залу</span>
+                <h3 id="gym-modal-title" class="text-lg sm:text-xl font-extrabold text-emerald-400 mt-0.5 leading-snug">Назва залу</h3>
+                <p id="gym-modal-default-address" class="text-xs text-slate-300 mt-0.5 leading-snug">Адреса</p>
+            </div>
+
+            <!-- Вибір локації всередині картки залу -->
+            <div id="gym-modal-locations-block" class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3 hidden">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">Обери локацію цього залу:</label>
+                <div id="gym-modal-locations-list" class="space-y-1.5"></div>
+            </div>
+
+            <!-- Графік роботи -->
+            <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1">Графік роботи</div>
+                <div id="gym-modal-schedule" class="text-xs text-slate-200 leading-relaxed whitespace-pre-line"></div>
+            </div>
+
+            <!-- Прайс -->
+            <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 mb-3">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">Прайс та тарифи</div>
+                <div id="gym-modal-pricing" class="text-xs text-slate-200 leading-relaxed space-y-2"></div>
+            </div>
+
+            <!-- Керування картою абонемента та строком оплати -->
+            <div class="bg-slate-900/95 border border-emerald-500/30 rounded-xl p-3 mb-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                        <h4 class="text-xs sm:text-sm font-bold text-white">💳 Карта абонемента та оплата</h4>
+                        <p class="text-[11px] text-slate-400 leading-snug">Нагадування з'являється за 3 дні до закінчення строку.</p>
+                    </div>
+                    <span id="gym-card-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Статус</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                        <label for="gym-card-number-input" class="block text-[10px] font-semibold text-slate-300 mb-1">Карта / Абонемент</label>
+                        <input id="gym-card-number-input" type="text" placeholder="Напр.: **** 4821" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+
+                    <div>
+                        <label for="gym-card-paid-until-input" class="block text-[10px] font-semibold text-slate-300 mb-1">Оплачено до</label>
+                        <input id="gym-card-paid-until-input" onchange="App.refreshGymCardPreviewBadge()" type="date" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    </div>
+
+                    <div>
+                        <label for="gym-card-paid-state-select" class="block text-[10px] font-semibold text-slate-300 mb-1">Стан оплати</label>
+                        <select id="gym-card-paid-state-select" onchange="App.refreshGymCardPreviewBadge()" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer">
+                            <option value="paid">Оплачено</option>
+                            <option value="unpaid">Не оплачено</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                    <button onclick="App.toggleGymCardUnpaidQuick()" type="button" class="bg-slate-800 hover:bg-rose-950/60 text-rose-300 border border-rose-500/30 font-bold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer">
+                        Позначити «Не оплачено»
+                    </button>
+                    <button onclick="App.saveGymCardSettings()" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-3.5 py-1.5 rounded-lg text-xs transition cursor-pointer shadow">
+                        💾 Зберегти карту
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5">
+                <button onclick="App.closeGymModal()" type="button" class="w-1/3 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-2 rounded-xl text-xs transition cursor-pointer">
+                    Закрити
+                </button>
+                <button onclick="App.confirmGymSelectionFromModal()" type="button" class="w-2/3 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-extrabold py-2 rounded-xl text-xs transition cursor-pointer shadow-lg">
+                    ✓ Обрати цей зал та локацію
+                </button>
+            </div>
         </div>
     </div>
 
@@ -104,14 +247,16 @@
 
     <!-- ВЕРХНЄ МЕНЮ -->
     <header class="bg-slate-800 border-b border-slate-700 sticky top-0 z-30">
-        <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center flex-wrap gap-3">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center flex-wrap gap-3">
             <h1 class="text-xl font-extrabold text-emerald-400 tracking-wider">FIT<span class="text-white">QUEST</span></h1>
             
-            <nav class="flex gap-2 sm:gap-4 text-sm font-semibold items-center">
+            <nav class="flex gap-2 sm:gap-4 text-sm font-semibold items-center flex-wrap">
                 <button onclick="App.switchTab('home')" id="nav-home" class="nav-btn text-emerald-400 hover:text-emerald-300 transition cursor-pointer">Головна</button>
+                <button onclick="App.switchTab('tree')" id="nav-tree" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Дерево</button>
                 <button onclick="App.switchTab('achievements')" id="nav-achievements" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Досягнення</button>
                 <button onclick="App.switchTab('progress')" id="nav-progress" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Прогрес</button>
                 <button onclick="App.switchTab('character')" id="nav-character" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Персонаж</button>
+                <button onclick="App.switchTab('profile')" id="nav-profile" class="nav-btn text-slate-400 hover:text-emerald-300 transition cursor-pointer">Профіль</button>
             </nav>
 
             <div class="flex items-center gap-2">
@@ -136,7 +281,18 @@
     </header>
 
     <!-- ОСНОВНИЙ КОНТЕЙНЕР -->
-    <main class="max-w-4xl mx-auto px-4 py-6 flex-grow w-full">
+    <main class="max-w-5xl mx-auto px-4 py-6 flex-grow w-full">
+
+        <!-- СТРІЧКА-БАНЕР ПРО ЗАКІНЧЕННЯ ТЕРМІНУ ДІЇ АБОНЕМЕНТА (ЗА 3 ДНІ ТА МЕНШЕ) -->
+        <div id="gym-expiry-banner" class="hidden bg-amber-500/15 border border-amber-500/40 text-amber-200 px-4 py-3 rounded-2xl mb-6 flex items-center justify-between gap-3 flex-wrap shadow-lg">
+            <div class="flex items-center gap-3">
+                <span class="text-xl shrink-0">⏳</span>
+                <p id="gym-expiry-banner-text" class="text-xs sm:text-sm font-medium leading-snug"></p>
+            </div>
+            <button onclick="App.openExpiryBannerGymModal()" type="button" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs transition cursor-pointer shrink-0">
+                Поповнити / Керувати
+            </button>
+        </div>
 
         <!-- ВКЛАДКА 1: ГОЛОВНА -->
         <section id="tab-home" class="tab-content">
@@ -165,6 +321,39 @@
                 </div>
                 
                 <div id="home-categories-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4"></div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА: ДЕРЕВО НАВИЧОК ТА М'ЯЗОВОГО РОЗВИТКУ -->
+        <section id="tab-tree" class="tab-content hidden">
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl mb-6 shadow-xl">
+                <div class="flex justify-between items-center flex-wrap gap-3 mb-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-emerald-400">🌳 Дерево розвитку героя</h2>
+                        <p class="text-xs text-slate-400 mt-1">Кожна гілка відповідає м'язовій групі. Заробляй бали у тренуваннях, щоб піднімати ранг гілки та відкривати нові етапи.</p>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 px-4 py-2 rounded-xl text-xs">
+                        <span class="text-slate-400">Загальний XP:</span>
+                        <span id="tree-total-xp" class="font-extrabold text-emerald-400 ml-1">350</span>
+                    </div>
+                </div>
+
+                <!-- Корінь дерева -->
+                <div class="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4 mb-6 flex items-center justify-between flex-wrap gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-xl">🌱</div>
+                        <div>
+                            <div class="text-sm font-extrabold text-white">Корінь Атлета — Базова підготовка</div>
+                            <div class="text-xs text-slate-400">Рівень складності: <span id="tree-user-level" class="text-emerald-400 font-semibold">Новачок</span> • Серія: <span id="tree-user-streak" class="text-amber-400 font-semibold">1 дн.</span></div>
+                        </div>
+                    </div>
+                    <button onclick="App.switchTab('home')" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer">
+                        + Прокачати у залі
+                    </button>
+                </div>
+
+                <!-- Гілки дерева по категоріях -->
+                <div id="skill-tree-branches" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
         </section>
 
@@ -236,7 +425,7 @@
                 <div class="mb-6">
                     <label class="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">📝 Особисті нотатки (робоча вага, відчуття):</label>
                     <textarea id="exercise-note-input" oninput="App.saveCurrentNote()" placeholder="Наприклад: Брав вагу 50 кг, легко йшло..." class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-slate-200 focus:outline-none focus:border-emerald-500 transition resize-none h-24"></textarea>
-                    <p class="text-[11px] text-slate-500 mt-1">Зберігається автоматично у пам'яті браузера.</p>
+                    <p class="text-[11px] text-slate-500 mt-1">Зберігається автоматично у пам'яті браузера та акаунта.</p>
                 </div>
 
                 <div class="flex gap-3">
@@ -350,6 +539,177 @@
             </div>
         </section>
 
+        <!-- ВКЛАДКА: ПРОФІЛЬ ГРАВЦЯ -->
+        <section id="tab-profile" class="tab-content hidden">
+            <div class="bg-slate-800 border border-slate-700 p-6 rounded-2xl shadow-xl space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-700 pb-5">
+                    <div>
+                        <h2 class="text-2xl font-bold text-emerald-400">👤 Профіль гравця</h2>
+                        <p class="text-xs text-slate-400 mt-1">Твої параметри тіла, головна мета, обраний зал, рівень тренувань та синхронізація з акаунтом</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button onclick="App.manualCloudSync()" type="button" class="bg-slate-900 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer">
+                            ☁️ Синхронізувати
+                        </button>
+                        <button onclick="App.signOut()" type="button" class="bg-slate-900 hover:bg-rose-950/60 text-rose-400 border border-rose-500/30 font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer">
+                            Вийти
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Картки статистики -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
+                        <div class="text-[11px] text-slate-400">Досвід (XP)</div>
+                        <div id="profile-xp" class="text-xl font-extrabold text-emerald-400 mt-1">350</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
+                        <div class="text-[11px] text-slate-400">Днів поспіль</div>
+                        <div id="profile-streak" class="text-xl font-extrabold text-amber-400 mt-1">1</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
+                        <div class="text-[11px] text-slate-400">Досягнень</div>
+                        <div id="profile-achievements" class="text-xl font-extrabold text-sky-400 mt-1">0 / 40</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl">
+                        <div class="text-[11px] text-slate-400">Спорядження</div>
+                        <div id="profile-equipped" class="text-xl font-extrabold text-purple-400 mt-1">0 / 51</div>
+                    </div>
+                </div>
+
+                <!-- РОЗДІЛ «ЗАЛИ» -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-base font-bold text-white">🏟️ Зали — Біла Церква</h3>
+                            <p class="text-xs text-slate-400">Натисни на зал, щоб обрати локацію, подивитися графік і прайс або налаштувати карту абонемента</p>
+                        </div>
+                        <div class="bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-xl text-xs text-emerald-300 font-semibold">
+                            Обраний зал: <span id="profile-selected-gym-badge" class="font-extrabold text-emerald-400">Не обрано</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <input id="gym-search-input" oninput="App.renderGymsList()" type="text" placeholder="Пошук за назвою, вулицею, графіком або прайсом..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                        <select id="gym-category-filter" onchange="App.renderGymsList()" class="bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer">
+                            <option value="all">Усі розділи довідника</option>
+                            <option value="popular">Популярні фітнес-клуби та тренажерні зали</option>
+                            <option value="network">Мережеві та районні зали</option>
+                            <option value="studios">Студії, єдиноборства та спеціалізовані формати</option>
+                        </select>
+                    </div>
+
+                    <div id="gyms-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+
+                    <p class="text-[11px] text-slate-400 bg-slate-800/70 border border-slate-700/70 rounded-xl p-3 leading-relaxed">
+                        <strong class="text-slate-200">Примітка щодо цін:</strong> для залу «Атлант спорт» оновлено актуальний прайс за надісланим фото (разові, 1 місяць, 3 місяці, персональні/групові напрямки). Для інших залів зазначено актуальні умови та контакти.
+                    </p>
+                </div>
+
+                <!-- ФІЗИЧНІ ПАРАМЕТРИ ТА ЦІЛІ -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl p-5 space-y-5">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                            <h3 class="text-base font-bold text-white">⚖️ Фізичні дані та цілі</h3>
+                            <p class="text-xs text-slate-400">Введи вагу, зріст і обери ціль — це допоможе відстежувати форму та прогрес</p>
+                        </div>
+                        <div id="profile-bmi-badge" class="bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs text-slate-300">
+                            ІМТ: <span id="profile-bmi-value" class="font-bold text-emerald-400">—</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="profile-weight-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Вага (кг)</label>
+                            <input id="profile-weight-input" oninput="App.updateBmiPreview()" type="number" step="0.1" min="25" max="350" placeholder="Наприклад: 75.5" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label for="profile-height-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Зріст (см)</label>
+                            <input id="profile-height-input" oninput="App.updateBmiPreview()" type="number" step="0.5" min="90" max="260" placeholder="Наприклад: 180" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-2">Головна ціль</label>
+                        <div id="profile-goal-chips" class="flex flex-wrap gap-2">
+                            <button type="button" data-goal="Схуднути" onclick="App.selectGoalPreset('Схуднути')" class="goal-chip px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer goal-chip-inactive">🔥 Схуднути</button>
+                            <button type="button" data-goal="Накачатись" onclick="App.selectGoalPreset('Накачатись')" class="goal-chip px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer goal-chip-inactive">💪 Накачатись</button>
+                            <button type="button" data-goal="Підтримувати тіло" onclick="App.selectGoalPreset('Підтримувати тіло')" class="goal-chip px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer goal-chip-inactive">⚖️ Підтримувати тіло</button>
+                            <button type="button" data-goal="Набрати масу" onclick="App.selectGoalPreset('Набрати масу')" class="goal-chip px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer goal-chip-inactive">📈 Набрати масу</button>
+                            <button type="button" data-goal="Витривалість і тонус" onclick="App.selectGoalPreset('Витривалість і тонус')" class="goal-chip px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer goal-chip-inactive">⚡ Витривалість і тонус</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="profile-custom-goal-input" class="block text-xs font-semibold text-slate-300 mb-1.5">Додаткова ціль або побажання (вільний опис)</label>
+                        <textarea id="profile-custom-goal-input" rows="2" placeholder="Наприклад: підтягнути прес, вирівняти поставу, скинути 4 кг до літа або розвинути вибухову силу..." class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 resize-none"></textarea>
+                    </div>
+
+                    <div class="flex items-center justify-between flex-wrap gap-3 pt-1">
+                        <span id="profile-save-status" class="text-xs text-slate-400">Зміни зберігаються локально та у твоєму акаунті</span>
+                        <button onclick="App.saveBodyProfile()" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs transition cursor-pointer shadow-lg">
+                            💾 Зберегти параметри профілю
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Дані акаунта та рівень складності -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="bg-slate-900 border border-slate-700 p-5 rounded-xl space-y-3">
+                        <h3 class="text-sm font-bold text-slate-200">Дані облікового запису</h3>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Статус:</span>
+                            <span id="profile-auth-status" class="font-bold text-emerald-400">Гість</span>
+                        </div>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Електронна пошта:</span>
+                            <span id="profile-email" class="font-semibold text-slate-200 truncate">Не увійшли</span>
+                        </div>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Обраний зал:</span>
+                            <span id="profile-gym-summary" class="font-semibold text-emerald-400 truncate max-w-[220px]">Не обрано</span>
+                        </div>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Вага / Зріст:</span>
+                            <span id="profile-body-summary" class="font-semibold text-slate-200">Не вказано</span>
+                        </div>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Обрана ціль:</span>
+                            <span id="profile-goal-summary" class="font-semibold text-emerald-400 truncate max-w-[220px]">Не обрано</span>
+                        </div>
+                        <div class="text-xs flex justify-between gap-2">
+                            <span class="text-slate-400">Стать персонажа:</span>
+                            <span id="profile-gender" class="font-semibold text-slate-200">Не обрано</span>
+                        </div>
+                        <div class="pt-2 flex gap-2">
+                            <button onclick="App.openAuthModal()" type="button" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold py-2 rounded-lg text-xs transition cursor-pointer">
+                                Змінити акаунт
+                            </button>
+                            <button onclick="App.openGenderModal()" type="button" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold py-2 rounded-lg text-xs transition cursor-pointer">
+                                Змінити стать
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-900 border border-slate-700 p-5 rounded-xl space-y-3">
+                        <h3 class="text-sm font-bold text-slate-200">Рівень тренувань</h3>
+                        <p class="text-xs text-slate-400">Поточний рівень: <span id="profile-level" class="text-emerald-400 font-bold">Новачок</span></p>
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <button onclick="App.setTrainingLevel('Новачок')" type="button" class="bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 border border-slate-700 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                                🌱 Новачок
+                            </button>
+                            <button onclick="App.setTrainingLevel('Щось знаю')" type="button" class="bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 border border-slate-700 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                                ⚡ Щось знаю
+                            </button>
+                            <button onclick="App.setTrainingLevel('Майстер')" type="button" class="bg-slate-800 hover:bg-emerald-600 hover:text-slate-950 border border-slate-700 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer">
+                                🔥 Майстер
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <!-- МОДАЛЬНЕ ВІКНО: Вибір статі персонажа -->
@@ -365,13 +725,233 @@
     </div>
 
     <script>
-        // ІНІЦІАЛІЗАЦІЯ SUPABASE
         const SUPABASE_URL = "https://hfohtupaixhiklurcsqq.supabase.co";
         const SUPABASE_KEY = "sb_publishable_pjLkGqL3nlhtSLhAoY_MjQ_kjCU3dgY";
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        // 1. МОДУЛЬ ДАНИХ (GymData)
         const GymData = {
+            gymsList: [
+                {
+                    id: "atlant-sport",
+                    group: "network",
+                    groupLabel: "Мережеві та районні зали",
+                    name: "Атлант спорт",
+                    address: "2 локації у Білій Церкві",
+                    locations: [
+                        { id: "loc-1", label: "Локація 1: вул. Героїв Небесної Сотні, 2А (4 пов.)", schedule: "Пн-Пт: 08:00-22:00; Сб: 09:00-20:00; Нд: 09:00-18:00" },
+                        { id: "loc-2", label: "Локація 2: Сквирське шосе, 230 (2 пов.)", schedule: "Пн-Пт: 08:00-22:00; Сб: 09:00-20:00; Нд: уточнюйте" }
+                    ],
+                    schedule: "Локація 1 (вул. Героїв Небесної Сотні, 2А, 4 пов.): Пн-Пт 08:00-22:00, Сб 09:00-20:00, Нд 09:00-18:00.\nЛокація 2 (Сквирське шосе, 230, 2 пов.): Пн-Пт 08:00-22:00, Сб 09:00-20:00.",
+                    pricingTable: {
+                        headers: ["Тариф GYM", "Разове", "1 міс.", "3 міс."],
+                        rows: [
+                            { name: "БЕЗЛІМ", col1: "300 грн", col2: "1 500 грн", col3: "3 900 грн" },
+                            { name: "СЛУЖБОВИЙ", col1: "300 грн", col2: "1 200 грн", col3: "3 300 грн" },
+                            { name: "СТУДЕНТИ / ШКОЛЯРІ\n(Вт/Чт/Сб/Нд)", col1: "300 грн", col2: "1 200 грн", col3: "3 300 грн" }
+                        ],
+                        extras: [
+                            { title: "COACH", items: ["Разове заняття — 400 грн"] },
+                            { title: "STRETCHING", items: ["Разове заняття — 400 грн", "Групове — 300 грн"] },
+                            { title: "FITNESS", items: ["Разове заняття — 300 грн"] },
+                            { title: "KICKBOXING", items: ["Персональне — 500 грн", "Групове — 200 грн", "Тренування в дуеті — 800 грн", "Абонемент — 1 200 грн"] }
+                        ]
+                    },
+                    pricing: "GYM: Безлім (разове 300 грн, 1 міс. 1 500 грн, 3 міс. 3 900 грн), Службовий та Студенти/Школярі Вт/Чт/Сб/Нд (разове 300 грн, 1 міс. 1 200 грн, 3 міс. 3 300 грн). Coach: разове 400 грн. Stretching: разове 400 грн, групове 300 грн. Fitness: разове 300 грн. Kickboxing: персональне 500 грн, групове 200 грн, дует 800 грн, абонемент 1 200 грн."
+                },
+                {
+                    id: "apollo-next-035",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "APOLLO NEXT 035 (ТРЦ «Гермес»)",
+                    address: "вул. Ярослава Мудрого, 40",
+                    schedule: "Пн-Пт: 06:30-23:00; Сб-Нд: 08:00-22:00",
+                    pricing: "Підписка на 4 тижні (28 днів): GymPass від 899 грн, SuperPass (з груповими) ~1 249-1 649 грн. Персональне тренування — від 300 грн. Обов'язковий щорічний членський внесок на 42-й день (~599-1 199 грн)."
+                },
+                {
+                    id: "aktiv",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "Фітнес-клуб «Актив»",
+                    address: "вул. Ярослава Мудрого, 66/13",
+                    schedule: "Пн, Ср, Пт: 07:00-21:00; Вт, Чт: 08:00-21:00; Сб-Нд: 08:00-16:00",
+                    pricing: "Разове заняття (зал / групове) від 100 грн. Ранкові абонементи: 8 занять — 1 400 грн, 12 занять — 1 500 грн. Персональне тренування — від 200-300 грн."
+                },
+                {
+                    id: "sok-stymul",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "СОК «СТИМУЛ»",
+                    address: "2-й Партизанський провулок, 31",
+                    schedule: "Пн-Пт: 08:00-22:00; Сб: 08:00-20:00; Нд: 10:00-18:00 (на мапах вказано 07:00-23:00)",
+                    pricing: "Разове — 250 грн. Місяць: 8 занять — 1 000 грн, 12 занять (до 16:30) — 1 100 грн, 12 занять (повний день) — 1 200 грн, безліміт — 1 300 грн. 4 міс. (35 занять) — 3 100 грн; 6 міс. безліміт — 5 500 грн; 1 рік безліміт — 8 500 грн. Сауна — від 200 грн/год."
+                },
+                {
+                    id: "fitplaza",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "Фітнес-клуб FitPlaza",
+                    address: "вул. Павліченко, 27",
+                    schedule: "Пн-Пт: 07:30-22:00; Сб-Нд: 09:00-18:00",
+                    pricing: "Клуб формату необмежених тренувань (тренажерний зал + 8 напрямків групових). Актуальний прайс на абонементи адміністрація надає за запитом у Direct (@fitplazabc) або за тел. 050 052 33 22."
+                },
+                {
+                    id: "sm-gym",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "Спортивний клуб SM_Gym",
+                    address: "бульв. Олександрійський, 52а/1а (ТЦ «Centre city»)",
+                    schedule: "Пн-Пт: 08:30-21:30; Сб: 09:00-19:00; Нд: вихідний",
+                    pricing: "Абонемент на 3 місяці: Super Gym ~3 300 грн (акційна ціна ~2 490 грн), Super Start ~4 200 грн (акційна ціна ~3 190 грн). Місячні та персональні пакети уточнюються за тел. 098 522 72 74."
+                },
+                {
+                    id: "lotos",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "Клуб здоров'я та краси «Лотос»",
+                    address: "вул. Зенітного полку (Некрасова), 50",
+                    schedule: "Пн-Пт: 08:00-22:00; Сб-Нд: 08:00-20:00",
+                    pricing: "Тренажерна зала, групові заняття, єдиноборства, дитячий фітнес, сауна. Точні тарифи на клубні карти публікуються на сайті clublotos.com або за тел. 067 457 47 17."
+                },
+                {
+                    id: "tonus",
+                    group: "popular",
+                    groupLabel: "Популярні фітнес-клуби та тренажерні зали",
+                    name: "Фітнес-клуб «Тонус»",
+                    address: "вул. Шолом-Алейхема, 9",
+                    schedule: "Пн-Пт: 08:00-21:30; Сб: 09:00-16:00; Нд: вихідний",
+                    pricing: "Разове тренування в залі — від 70-100 грн; персональне — від 200-240 грн. Бюджетні місячні абонементи (денні та вечірні тарифи від ~400-600 грн; уточнюйте за тел. 068 444 60 44)."
+                },
+                {
+                    id: "atlant-premium",
+                    group: "network",
+                    groupLabel: "Мережеві та районні зали",
+                    name: "Фітнес-клуб «Атлант Преміум»",
+                    address: "вул. Героїв Небесної Сотні, 6",
+                    schedule: "Пн-Сб: 08:00-22:00; Нд: 08:00-18:00",
+                    pricing: "Уточнюється безпосередньо на рецепції клубу (окремий преміум-філіал мережі «Атлант»)."
+                },
+                {
+                    id: "forma",
+                    group: "network",
+                    groupLabel: "Мережеві та районні зали",
+                    name: "Спортклуб «Форма»",
+                    address: "2 локації: просп. Незалежності, 34 та вул. Героїв Чорнобиля, 5/6",
+                    locations: [
+                        { id: "loc-1", label: "Локація 1: просп. Незалежності, 34", schedule: "Пн-Пт 08:00-22:00, Сб 09:00-18:00, Нд 10:00-16:00" },
+                        { id: "loc-2", label: "Локація 2: вул. Героїв Чорнобиля, 5/6", schedule: "Пн-Пт 08:00-21:00, Сб 09:00-18:00" }
+                    ],
+                    schedule: "Незалежності, 34: Пн-Пт 08:00-22:00, Сб 09:00-18:00, Нд 10:00-16:00.\nГероїв Чорнобиля, 5/6: Пн-Пт 08:00-21:00, Сб 09:00-18:00.",
+                    pricing: "Тренажерний зал, бокс, кросфіт, стретчинг. Ціни на абонементи надаються на рецепції або в соцмережах клубу."
+                },
+                {
+                    id: "tor",
+                    group: "network",
+                    groupLabel: "Мережеві та районні зали",
+                    name: "Спортклуб «ТОР»",
+                    address: "вул. Таращанська, 191",
+                    schedule: "Пн-Сб: 08:00-21:00; Нд: вихідний",
+                    pricing: "Тренажерний зал та функціональний тренінг. Актуальну вартість уточнюйте за тел. 068 563 72 07."
+                },
+                {
+                    id: "na-bazarniy",
+                    group: "network",
+                    groupLabel: "Мережеві та районні зали",
+                    name: "Тренажерний зал на Базарній",
+                    address: "вул. Базарна, 10",
+                    schedule: "Щодня: 07:00-23:00",
+                    pricing: "Спеціалізується на індивідуальних заняттях із тренером; прайс формується індивідуально."
+                },
+                {
+                    id: "one-on-one",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "One-on-One Personal Fit-Studio",
+                    address: "вул. Шевченка, 103",
+                    schedule: "Пн-Пт: 08:00-20:00; Сб: 08:00-14:00; Нд: вихідний",
+                    pricing: "Закритий формат персональних тренувань «сам на сам» з тренером (оплата пакетами персональних занять)."
+                },
+                {
+                    id: "stretch-club",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "STRETCH CLUB",
+                    address: "вул. Підвальна, 10",
+                    schedule: "Пн-Пт: 08:00-21:00; Сб: 08:00-16:00; Нд: вихідний",
+                    pricing: "Пілатес, розтяжка, аеростретчинг, здорова постава. Абонементи на 4, 8, 12 занять або разові візити (уточнюються в студії)."
+                },
+                {
+                    id: "unity-sport-base",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "Unity Sport Base",
+                    address: "бульв. Михайла Грушевського, 13",
+                    schedule: "Пн-Пт: 08:00-21:00; Сб: 08:00-18:00; Нд: 08:00-15:00",
+                    pricing: "Бокс, боротьба та функціональний тренінг для дітей і дорослих; оплата за місячними абонементами на секції."
+                },
+                {
+                    id: "cross-fitness-bt",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "CROSS FITNESS BILA TSERKVA",
+                    address: "бульв. Михайла Грушевського, 13",
+                    schedule: "Пн-Пт: 09:00-22:00; Сб-Нд: 08:00-21:00",
+                    pricing: "Кросфіт та функціональні тренування (разові, пакети на 8/12 занять та безліміт)."
+                },
+                {
+                    id: "fitcurves",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "Fitcurves",
+                    address: "просп. Князя Володимира, 5",
+                    schedule: "Пн-Пт: 08:00-20:00; Сб: 08:00-14:00; Нд: вихідний",
+                    pricing: "Жіночий фітнес-клуб: клубні абонементи від 3 до 12 місяців із супроводом тренера."
+                },
+                {
+                    id: "ems-hub",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "EMS Hub",
+                    address: "бульв. Михайла Грушевського, 13, офіс 823",
+                    schedule: "Вт, Чт-Пт: 12:00-21:00; Ср, Сб: 09:00-18:00; Пн, Нд: вихідні",
+                    pricing: "Персональні EMS-тренування в спецкостюмах (разове пробне та пакети на 5-12 тренувань)."
+                },
+                {
+                    id: "funky1",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "FUNKY1",
+                    address: "вул. Курсова, 3А",
+                    schedule: "Пн-Пт: 08:00-21:00; Сб-Нд: 09:00-16:00",
+                    pricing: "Тренування з індивідуальним підходом; вартість визначається форматом занять."
+                },
+                {
+                    id: "sa-fit",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "Sa.Fit Fitness Studio",
+                    address: "просп. Незалежності, 53а",
+                    schedule: "Пн-Пт: 08:00-20:00; Сб: 08:00-12:00; Нд: вихідний",
+                    pricing: "Ранкові та вечірні групові фітнес-програми (абонементи за кількістю занять на місяць)."
+                },
+                {
+                    id: "7-sport-club",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "7 СПОРТИВНИЙ КЛУБ",
+                    address: "бульв. Олександрійський, 54-Г",
+                    schedule: "Пн: 12:00-19:45; Вт-Пт: 08:00-19:45; Сб-Нд: 08:00-17:45",
+                    pricing: "Спортивні секції та плавання в басейні (разові відвідування та місячні абонементи)."
+                },
+                {
+                    id: "antey",
+                    group: "studios",
+                    groupLabel: "Студії, єдиноборства та спеціалізовані формати",
+                    name: "Спортклуб «Антей»",
+                    address: "вул. Східна",
+                    schedule: "Пн, Ср, Пт: 10:00-12:00 та 15:00-21:00; Вт, Чт: 15:00-21:00; Сб: 15:00-20:00",
+                    pricing: "Класичний бюджетний тренажерний зал; оплата на місці за разове тренування або місяць."
+                }
+            ],
             categoriesList: ["Ноги", "Руки", "Спина", "Кор", "Постава", "Мобільність"],
             categoryIcons: { "Ноги": "🦵", "Руки": "💪", "Спина": "🛡️", "Кор": "🧱", "Постава": "🧍‍♂️", "Мобільність": "🤸‍♂️" },
             categoryColors: { "Ноги": "bg-emerald-500", "Руки": "bg-sky-500", "Спина": "bg-indigo-500", "Кор": "bg-amber-500", "Постава": "bg-rose-500", "Мобільність": "bg-teal-400" },
@@ -534,7 +1114,6 @@
             ]
         };
 
-        // 2. МОДУЛЬ СХОВИЩА ТА СТАНУ (StorageManager)
         const StorageManager = {
             getTodayKey() {
                 const d = new Date();
@@ -559,7 +1138,6 @@
             }
         };
 
-        // 3. МОДУЛЬ ВЕКТОРНОГО ПЕРСОНАЖА (CharacterRenderer)
         const CharacterRenderer = {
             draw(canvasId, userGender, equippedItems, userXP) {
                 const canvas = document.getElementById(canvasId);
@@ -574,35 +1152,30 @@
                 const isFemale = (userGender === 'Жіночий');
                 const cx = 80;
 
-                ctx.fillStyle = "rgba(16, 185, 129, 0.15)";
+                // Тінь під ногами
+                ctx.fillStyle = "rgba(10, 15, 20, 0.35)";
                 ctx.beginPath();
-                ctx.ellipse(cx, 190, 36, 6, 0, 0, Math.PI * 2);
+                ctx.ellipse(cx, 192, 38, 7, 0, 0, Math.PI * 2);
                 ctx.fill();
 
+                // Плащ (якщо є)
                 if (equippedItems.cape || equippedItems.galaxyCape) {
-                    ctx.fillStyle = equippedItems.galaxyCape ? "#312e81" : "#dc2626";
+                    ctx.fillStyle = equippedItems.galaxyCape ? "#231f4f" : "#991b1b";
                     ctx.beginPath();
-                    ctx.moveTo(cx - 20, 52);
-                    ctx.lineTo(cx + 20, 52);
-                    ctx.lineTo(cx + 38, 174);
-                    ctx.quadraticCurveTo(cx, 180, cx - 38, 174);
+                    ctx.moveTo(cx - 22, 50);
+                    ctx.lineTo(cx + 22, 50);
+                    ctx.lineTo(cx + 42, 178);
+                    ctx.quadraticCurveTo(cx, 184, cx - 42, 178);
                     ctx.closePath();
                     ctx.fill();
 
-                    ctx.fillStyle = equippedItems.galaxyCape ? "#1e1b4b" : "#991b1b";
+                    // Внутрішня глибина плаща
+                    ctx.fillStyle = equippedItems.galaxyCape ? "#110e26" : "#620d0d";
                     ctx.beginPath();
-                    ctx.moveTo(cx - 20, 52);
-                    ctx.lineTo(cx - 14, 52);
-                    ctx.lineTo(cx - 28, 174);
-                    ctx.lineTo(cx - 38, 174);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.beginPath();
-                    ctx.moveTo(cx + 20, 52);
-                    ctx.lineTo(cx + 14, 52);
-                    ctx.lineTo(cx + 28, 174);
-                    ctx.lineTo(cx + 38, 174);
+                    ctx.moveTo(cx - 20, 50);
+                    ctx.lineTo(cx - 15, 50);
+                    ctx.lineTo(cx - 32, 178);
+                    ctx.lineTo(cx - 42, 178);
                     ctx.closePath();
                     ctx.fill();
                 }
@@ -617,193 +1190,14 @@
             },
 
             drawMale(ctx, cx, equipped, userXP) {
-                const skin = "#f5c293";
-                const skinShadow = "#e3a672";
-                const hairColor = "#1c1926";
-                const tankTop = "#de3b4c";
-                const tankShadow = "#c22b3b";
-                const shorts = "#182848";
-                const waistband = "#34496e";
-
-                const totalLevel = Math.floor(userXP / 50) + 1;
-                const visualLevel = Math.min(totalLevel, 100);
-                const muscleTier = (visualLevel - 1) * (9 / 99);
-
-                ctx.fillStyle = skinShadow;
-                ctx.beginPath();
-                ctx.moveTo(cx - 7, 38);
-                ctx.lineTo(cx + 7, 38);
-                ctx.lineTo(cx + 9, 52);
-                ctx.lineTo(cx - 9, 52);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.beginPath();
-                ctx.ellipse(cx - 11, 29, 2, 4, 0, 0, Math.PI * 2);
-                ctx.ellipse(cx + 11, 29, 2, 4, 0, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.fillStyle = skin;
-                ctx.beginPath();
-                ctx.moveTo(cx - 10, 18);
-                ctx.lineTo(cx + 10, 18);
-                ctx.lineTo(cx + 10, 32);
-                ctx.quadraticCurveTo(cx + 9, 41, cx, 42);
-                ctx.quadraticCurveTo(cx - 9, 41, cx - 10, 32);
-                ctx.closePath();
-                ctx.fill();
-
-                if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
-                    this.drawHelmet(ctx, cx, 10);
-                } else {
-                    ctx.fillStyle = hairColor;
-                    ctx.beginPath();
-                    ctx.moveTo(cx - 10, 27);
-                    ctx.lineTo(cx - 11, 18);
-                    ctx.quadraticCurveTo(cx - 11, 11, cx - 2, 10);
-                    ctx.lineTo(cx + 9, 12);
-                    ctx.quadraticCurveTo(cx + 13, 13, cx + 11, 18);
-                    ctx.lineTo(cx + 10, 27);
-                    ctx.lineTo(cx + 8, 18);
-                    ctx.quadraticCurveTo(cx, 17, cx - 8, 18);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-
-                ctx.fillStyle = skin;
-                ctx.beginPath();
-                ctx.moveTo(cx - 16, 124);
-                ctx.lineTo(cx - 4, 124);
-                ctx.lineTo(cx - 5, 150);
-                ctx.quadraticCurveTo(cx - 3, 162, cx - 6, 179);
-                ctx.lineTo(cx - 14, 179);
-                ctx.quadraticCurveTo(cx - 18, 162, cx - 15, 150);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.beginPath();
-                ctx.moveTo(cx + 4, 124);
-                ctx.lineTo(cx + 16, 124);
-                ctx.lineTo(cx + 15, 150);
-                ctx.quadraticCurveTo(cx + 18, 162, cx + 14, 179);
-                ctx.lineTo(cx + 6, 179);
-                ctx.quadraticCurveTo(cx + 3, 162, cx + 5, 150);
-                ctx.closePath();
-                ctx.fill();
-
-                if (equipped.boots || equipped.champShoes) {
-                    this.drawBoots(ctx, cx, 158, 189, false);
-                } else {
-                    ctx.fillStyle = "#f1f5f9";
-                    ctx.fillRect(cx - 15, 176, 10, 4);
-                    ctx.fillRect(cx + 5, 176, 10, 4);
-                    ctx.fillStyle = "#161b28";
-                    ctx.fillRect(cx - 16, 180, 12, 7);
-                    ctx.fillRect(cx + 4, 180, 12, 7);
-                    ctx.fillStyle = "#cbd5e1";
-                    ctx.fillRect(cx - 16, 187, 12, 2);
-                    ctx.fillRect(cx + 4, 187, 12, 2);
-                }
-
-                ctx.fillStyle = shorts;
-                ctx.beginPath();
-                ctx.moveTo(cx - 18, 95);
-                ctx.lineTo(cx + 18, 95);
-                ctx.lineTo(cx + 20, 128);
-                ctx.lineTo(cx + 2, 128);
-                ctx.lineTo(cx, 112);
-                ctx.lineTo(cx - 2, 128);
-                ctx.lineTo(cx - 20, 128);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = waistband;
-                ctx.fillRect(cx - 18, 92, 36, 4);
-
-                ctx.fillStyle = skin;
-                ctx.beginPath();
-                ctx.moveTo(cx - 9, 49);
-                ctx.lineTo(cx + 9, 49);
-                ctx.lineTo(cx + 25 + muscleTier * 0.7, 57);
-                ctx.lineTo(cx + 18, 93);
-                ctx.lineTo(cx - 18, 93);
-                ctx.lineTo(cx - 25 - muscleTier * 0.7, 57);
-                ctx.closePath();
-                ctx.fill();
-
-                if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
-                    this.drawArmor(ctx, cx, 49, 93, false);
-                } else {
-                    ctx.fillStyle = tankTop;
-                    ctx.beginPath();
-                    ctx.moveTo(cx - 15, 49);
-                    ctx.lineTo(cx - 8, 49);
-                    ctx.quadraticCurveTo(cx, 63, cx + 8, 49);
-                    ctx.lineTo(cx + 15, 49);
-                    ctx.quadraticCurveTo(cx + 16, 65, cx + 21 + muscleTier * 0.7, 69);
-                    ctx.lineTo(cx + 18, 93);
-                    ctx.quadraticCurveTo(cx, 96, cx - 18, 93);
-                    ctx.lineTo(cx - 21 - muscleTier * 0.7, 69);
-                    ctx.quadraticCurveTo(cx - 16, 65, cx - 15, 49);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.fillStyle = tankShadow;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + 16, 67);
-                    ctx.lineTo(cx + 21 + muscleTier * 0.7, 69);
-                    ctx.lineTo(cx + 18, 93);
-                    ctx.lineTo(cx + 14, 93);
-                    ctx.closePath();
-                    ctx.fill();
-                }
-
-                if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
-                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 57, 9 + muscleTier * 0.7, equipped.armor);
-                } else {
-                    ctx.fillStyle = skin;
-                    ctx.beginPath();
-                    ctx.moveTo(cx - 23, 56);
-                    ctx.quadraticCurveTo(cx - 31 - muscleTier * 0.7, 62, cx - 30 - muscleTier * 0.7, 74);
-                    ctx.quadraticCurveTo(cx - 33 - muscleTier * 0.7, 85, cx - 30 - muscleTier * 0.7, 104);
-                    ctx.lineTo(cx - 33 - muscleTier * 0.7, 113);
-                    ctx.quadraticCurveTo(cx - 30, 117, cx - 26, 114);
-                    ctx.lineTo(cx - 25, 104);
-                    ctx.quadraticCurveTo(cx - 22, 88, cx - 21, 74);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.beginPath();
-                    ctx.moveTo(cx + 23, 56);
-                    ctx.quadraticCurveTo(cx + 31 + muscleTier * 0.7, 62, cx + 30 + muscleTier * 0.7, 74);
-                    ctx.quadraticCurveTo(cx + 33 + muscleTier * 0.7, 85, cx + 30 + muscleTier * 0.7, 104);
-                    ctx.lineTo(cx + 33 + muscleTier * 0.7, 113);
-                    ctx.quadraticCurveTo(cx + 30, 117, cx + 26, 114);
-                    ctx.lineTo(cx + 25, 104);
-                    ctx.quadraticCurveTo(cx + 22, 88, cx + 21, 74);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    if (equipped.armor) {
-                        ctx.fillStyle = "#64748b";
-                        ctx.beginPath();
-                        ctx.arc(cx - 22, 59, 8 + muscleTier * 0.5, Math.PI * 0.8, Math.PI * 2.1);
-                        ctx.fill();
-                        ctx.beginPath();
-                        ctx.arc(cx + 22, 59, 8 + muscleTier * 0.5, Math.PI * 0.9, Math.PI * 2.2);
-                        ctx.fill();
-                    }
-                }
-            },
-
-            drawFemale(ctx, cx, equipped, userXP) {
-                const skin = "#fca87e";
-                const skinShadow = "#e88b61";
-                const hairMain = "#4a3b35";
-                const hairDark = "#332722";
-                const topWhite = "#f8fafc";
-                const topShadow = "#e2e8f0";
-                const shortsBlack = "#1e222d";
+                const skin = "#f3c196";
+                const skinShadow = "#d99d6c";
+                const skinDark = "#c0804c";
+                const hairColor = "#221e29";
+                const hairHighlight = "#3a3347";
+                const tankTop = "#dc2626";
+                const tankShadow = "#b91c1c";
+                const shorts = "#1e293b";
 
                 const totalLevel = Math.floor(userXP / 50) + 1;
                 const visualLevel = Math.min(totalLevel, 100);
@@ -812,1004 +1206,197 @@
                 const tierEl = document.getElementById('char-tier-display');
                 if (tierEl) tierEl.innerText = `Рівень ${totalLevel} (Візуал: ${visualLevel}/100)`;
 
-                const armWidth = 3 + muscleTier * 0.7;
-                const shoulderSpread = 11 + muscleTier * 1.3;
-                const waistWidth = Math.max(7, 10 - muscleTier * 0.35);
+                // Шия та тінь на ній
+                ctx.fillStyle = skinDark;
+                ctx.beginPath();
+                ctx.moveTo(cx - 8, 38);
+                ctx.lineTo(cx + 8, 38);
+                ctx.lineTo(cx + 10, 52);
+                ctx.lineTo(cx - 10, 52);
+                ctx.closePath();
+                ctx.fill();
 
-                if (!equipped.helmet && !equipped.berserkHelm && !equipped.valkyrieHelm) {
-                    ctx.fillStyle = hairDark;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + 6, 17);
-                    ctx.quadraticCurveTo(cx + 22, 10, cx + 30, 26);
-                    ctx.quadraticCurveTo(cx + 36, 35, cx + 41, 32);
-                    ctx.quadraticCurveTo(cx + 34, 45, cx + 20, 40);
-                    ctx.quadraticCurveTo(cx + 12, 37, cx + 9, 26);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.fillStyle = hairMain;
-                    ctx.beginPath();
-                    ctx.moveTo(cx + 6, 15);
-                    ctx.quadraticCurveTo(cx + 20, 8, cx + 28, 23);
-                    ctx.quadraticCurveTo(cx + 34, 32, cx + 39, 30);
-                    ctx.quadraticCurveTo(cx + 31, 40, cx + 19, 35);
-                    ctx.quadraticCurveTo(cx + 12, 32, cx + 8, 23);
-                    ctx.closePath();
-                    ctx.fill();
-
-                    ctx.fillStyle = "#e11d48";
-                    ctx.beginPath();
-                    ctx.ellipse(cx + 10, 19, 2.5, 3.5, -0.4, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-
+                // Вуха
                 ctx.fillStyle = skinShadow;
                 ctx.beginPath();
-                ctx.moveTo(cx - 5, 37);
-                ctx.lineTo(cx + 5, 37);
-                ctx.lineTo(cx + 6 + muscleTier * 0.4, 50);
-                ctx.lineTo(cx - 6 - muscleTier * 0.4, 50);
-                ctx.closePath();
+                ctx.arc(cx - 13, 28, 3, 0, Math.PI * 2);
+                ctx.arc(cx + 13, 28, 3, 0, Math.PI * 2);
                 ctx.fill();
 
+                // Голова
                 ctx.fillStyle = skin;
                 ctx.beginPath();
-                ctx.moveTo(cx - 9, 18);
-                ctx.lineTo(cx + 9, 18);
-                ctx.lineTo(cx + 8.5, 30);
-                ctx.quadraticCurveTo(cx + 7, 39, cx, 40);
-                ctx.quadraticCurveTo(cx - 7, 39, cx - 8.5, 30);
+                ctx.moveTo(cx - 11, 18);
+                ctx.lineTo(cx + 11, 18);
+                ctx.lineTo(cx + 11, 33);
+                ctx.quadraticCurveTo(cx + 10, 43, cx, 44);
+                ctx.quadraticCurveTo(cx - 10, 43, cx - 11, 33);
                 ctx.closePath();
                 ctx.fill();
 
-                ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+                // Тінь під підборіддям
+                ctx.fillStyle = skinShadow;
                 ctx.beginPath();
-                ctx.ellipse(cx - 5.5, 30, 2.3, 1.4, 0, 0, Math.PI * 2);
-                ctx.ellipse(cx + 5.5, 30, 2.3, 1.4, 0, 0, Math.PI * 2);
+                ctx.moveTo(cx - 8, 41);
+                ctx.lineTo(cx + 8, 41);
+                ctx.lineTo(cx + 5, 45);
+                ctx.lineTo(cx - 5, 45);
+                ctx.closePath();
                 ctx.fill();
 
-                ctx.fillStyle = "#291d18";
-                ctx.beginPath();
-                ctx.arc(cx - 4.2, 26, 1.4, 0, Math.PI * 2);
-                ctx.arc(cx + 4.2, 26, 1.4, 0, Math.PI * 2);
-                ctx.fill();
+                // Риси обличчя
+                ctx.fillStyle = "#334155";
+                ctx.fillRect(cx - 7, 26, 2, 3);
+                ctx.fillRect(cx + 5, 26, 2, 3);
+                ctx.strokeRect(cx - 1, 33, 2, 1);
 
-                ctx.strokeStyle = hairMain;
-                ctx.lineWidth = 1.1;
-                ctx.beginPath();
-                ctx.moveTo(cx - 6.2, 23.5);
-                ctx.quadraticCurveTo(cx - 4.2, 22.3, cx - 2.3, 23.5);
-                ctx.moveTo(cx + 2.3, 23.5);
-                ctx.quadraticCurveTo(cx + 4.2, 22.3, cx + 6.2, 23.5);
-                ctx.stroke();
-
-                ctx.fillStyle = "#e11d48";
-                ctx.beginPath();
-                ctx.arc(cx, 33, 2.7, 0, Math.PI);
-                ctx.fill();
-                ctx.fillStyle = "#ffffff";
-                ctx.fillRect(cx - 1.7, 33, 3.4, 1);
-
+                // Волосся / Шолом
                 if (equipped.helmet || equipped.berserkHelm || equipped.valkyrieHelm) {
                     this.drawHelmet(ctx, cx, 10);
                 } else {
-                    ctx.fillStyle = hairMain;
+                    ctx.fillStyle = hairColor;
                     ctx.beginPath();
-                    ctx.arc(cx, 19, 10.5, Math.PI, 0);
-                    ctx.quadraticCurveTo(cx + 3, 18, cx - 1.5, 21);
-                    ctx.quadraticCurveTo(cx - 6, 19, cx - 10.5, 19);
+                    ctx.moveTo(cx - 11, 28);
+                    ctx.lineTo(cx - 12, 16);
+                    ctx.quadraticCurveTo(cx - 12, 8, cx, 8);
+                    ctx.quadraticCurveTo(cx + 12, 8, cx + 12, 16);
+                    ctx.lineTo(cx + 11, 28);
+                    ctx.quadraticCurveTo(cx, 13, cx - 11, 28);
+                    ctx.fill();
+
+                    ctx.fillStyle = hairHighlight;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, 11, 7, 2, 0, 0, Math.PI * 2);
                     ctx.fill();
                 }
 
+                // Ноги (стегна)
                 ctx.fillStyle = skin;
-                const legW = 4 + muscleTier * 0.5;
                 ctx.beginPath();
-                ctx.moveTo(cx - 13, 117);
-                ctx.lineTo(cx - 2, 117);
-                ctx.quadraticCurveTo(cx - 3, 142, cx - 4, 151);
-                ctx.lineTo(cx - 4 - legW, 179);
-                ctx.lineTo(cx - 10 - legW, 179);
-                ctx.lineTo(cx - 11, 151);
-                ctx.quadraticCurveTo(cx - 13, 137, cx - 13, 117);
+                ctx.moveTo(cx - 18, 122);
+                ctx.lineTo(cx - 5, 122);
+                ctx.lineTo(cx - 6, 150);
+                ctx.quadraticCurveTo(cx - 4, 165, cx - 8, 180);
+                ctx.lineTo(cx - 16, 180);
+                ctx.quadraticCurveTo(cx - 20, 165, cx - 17, 150);
                 ctx.closePath();
                 ctx.fill();
 
                 ctx.beginPath();
-                ctx.moveTo(cx + 2, 117);
-                ctx.lineTo(cx + 13, 117);
-                ctx.quadraticCurveTo(cx + 13, 137, cx + 11, 151);
-                ctx.lineTo(cx + 10 + legW, 179);
-                ctx.lineTo(cx + 4 + legW, 179);
-                ctx.lineTo(cx + 4, 151);
-                ctx.quadraticCurveTo(cx + 3, 142, cx + 2, 117);
+                ctx.moveTo(cx + 5, 122);
+                ctx.lineTo(cx + 18, 122);
+                ctx.lineTo(cx + 17, 150);
+                ctx.quadraticCurveTo(cx + 20, 165, cx + 16, 180);
+                ctx.lineTo(cx + 8, 180);
+                ctx.quadraticCurveTo(cx + 4, 165, cx + 6, 150);
                 ctx.closePath();
                 ctx.fill();
 
+                // Тіні м'язів на ногах
+                ctx.fillStyle = skinShadow;
+                ctx.beginPath();
+                ctx.ellipse(cx - 12, 136, 4, 10, 0.1, 0, Math.PI * 2);
+                ctx.ellipse(cx + 12, 136, 4, 10, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Взуття
                 if (equipped.boots || equipped.champShoes) {
-                    this.drawBoots(ctx, cx, 158, 189, true);
+                    this.drawBoots(ctx, cx, 158, 182, false);
                 } else {
-                    ctx.fillStyle = "#be123c";
-                    ctx.fillRect(cx - 12, 178, 8 + muscleTier * 0.6, 8);
-                    ctx.fillRect(cx + 4, 178, 8 + muscleTier * 0.6, 8);
-                    ctx.fillStyle = "#e2e8f0";
-                    ctx.fillRect(cx - 12, 186, 8 + muscleTier * 0.6, 2);
-                    ctx.fillRect(cx + 4, 186, 8 + muscleTier * 0.6, 2);
+                    ctx.fillStyle = "#334155";
+                    ctx.fillRect(cx - 17, 178, 12, 5);
+                    ctx.fillRect(cx + 5, 178, 12, 5);
+                    ctx.fillStyle = "#64748b";
+                    ctx.fillRect(cx - 18, 182, 14, 5);
+                    ctx.fillRect(cx + 4, 182, 14, 5);
                 }
 
-                ctx.fillStyle = shortsBlack;
+                // Шорти
+                ctx.fillStyle = shorts;
                 ctx.beginPath();
-                ctx.moveTo(cx - 12, 90);
-                ctx.lineTo(cx + 12, 90);
-                ctx.quadraticCurveTo(cx + 16, 100, cx + 15, 120);
-                ctx.lineTo(cx + 1, 120);
-                ctx.lineTo(cx, 109);
-                ctx.lineTo(cx - 1, 120);
-                ctx.lineTo(cx - 15, 120);
-                ctx.quadraticCurveTo(cx - 16, 100, cx - 12, 90);
+                ctx.moveTo(cx - 19, 93);
+                ctx.lineTo(cx + 19, 93);
+                ctx.lineTo(cx + 21, 126);
+                ctx.lineTo(cx, 114);
+                ctx.lineTo(cx - 21, 126);
                 ctx.closePath();
                 ctx.fill();
 
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(cx - 19, 90, 38, 4);
+
+                // Торс
+                const shoulderW = 26 + muscleTier * 0.8;
+                ctx.fillStyle = skin;
+                ctx.beginPath();
+                ctx.moveTo(cx - 10, 48);
+                ctx.lineTo(cx + 10, 48);
+                ctx.lineTo(cx + shoulderW, 58);
+                ctx.lineTo(cx + 20, 93);
+                ctx.lineTo(cx - 20, 93);
+                ctx.lineTo(cx - shoulderW, 58);
+                ctx.closePath();
+                ctx.fill();
+
+                // Груди / Одяг
                 if (equipped.armor || equipped.dragonArmor || equipped.mythicChest || equipped.exosuit) {
-                    this.drawArmor(ctx, cx, 48, 91, true);
+                    this.drawArmor(ctx, cx, 48, 93, false);
                 } else {
-                    ctx.fillStyle = topWhite;
+                    // Майка
+                    ctx.fillStyle = tankTop;
                     ctx.beginPath();
-                    ctx.moveTo(cx - shoulderSpread + 3, 48);
-                    ctx.lineTo(cx - 5, 48);
-                    ctx.quadraticCurveTo(cx, 60, cx + 5, 48);
-                    ctx.lineTo(cx + shoulderSpread - 3, 48);
-                    ctx.quadraticCurveTo(cx + shoulderSpread + 2, 62, cx + 13 + muscleTier * 0.8, 66);
-                    ctx.lineTo(cx + waistWidth + 2, 91);
-                    ctx.lineTo(cx - waistWidth - 2, 91);
-                    ctx.lineTo(cx - 13 - muscleTier * 0.8, 66);
-                    ctx.quadraticCurveTo(cx - shoulderSpread - 2, 62, cx - shoulderSpread + 3, 48);
+                    ctx.moveTo(cx - 14, 48);
+                    ctx.lineTo(cx - 6, 48);
+                    ctx.quadraticCurveTo(cx, 62, cx + 6, 48);
+                    ctx.lineTo(cx + 14, 48);
+                    ctx.lineTo(cx + shoulderW - 2, 60);
+                    ctx.lineTo(cx + 19, 93);
+                    ctx.lineTo(cx - 19, 93);
+                    ctx.lineTo(cx - shoulderW + 2, 60);
                     ctx.closePath();
                     ctx.fill();
 
-                    ctx.fillStyle = topShadow;
+                    // Тінь майки збоку
+                    ctx.fillStyle = tankShadow;
                     ctx.beginPath();
-                    ctx.moveTo(cx + shoulderSpread - 1, 65);
-                    ctx.lineTo(cx + 13 + muscleTier * 0.8, 66);
-                    ctx.lineTo(cx + waistWidth + 2, 91);
-                    ctx.lineTo(cx + waistWidth - 2, 91);
+                    ctx.moveTo(cx + shoulderW - 2, 60);
+                    ctx.lineTo(cx + 22, 93);
+                    ctx.lineTo(cx + 15, 93);
                     ctx.closePath();
                     ctx.fill();
-
-                    if (totalLevel >= 15) {
-                        ctx.fillStyle = "#cbd5e1";
-                        ctx.fillRect(cx - 2, 74, 4, 3);
-                        ctx.fillRect(cx - 2, 80, 4, 3);
-                    }
                 }
 
+                // Руки
                 if (equipped.poseBodybuilder || equipped.poseSuperhero || equipped.poseLegend || equipped.poseZen) {
-                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 54, armWidth + 2, equipped.armor);
+                    this.drawBodybuilderArms(ctx, cx, skin, skinShadow, 57, 10 + muscleTier * 0.8, equipped.armor);
                 } else {
                     ctx.fillStyle = skin;
                     ctx.beginPath();
-                    ctx.moveTo(cx - shoulderSpread, 52);
-                    ctx.quadraticCurveTo(cx - shoulderSpread - 6, 59, cx - shoulderSpread - 5, 75);
-                    ctx.lineTo(cx - shoulderSpread - 5 - armWidth, 99);
-                    ctx.lineTo(cx - shoulderSpread - 5.5 - armWidth, 106);
-                    ctx.quadraticCurveTo(cx - shoulderSpread - 3, 109, cx - shoulderSpread - 1, 106);
-                    ctx.lineTo(cx - shoulderSpread - 1.5, 97);
-                    ctx.lineTo(cx - shoulderSpread + 1, 74);
+                    ctx.moveTo(cx - shoulderW, 56);
+                    ctx.lineTo(cx - shoulderW - 10, 105);
+                    ctx.lineTo(cx - shoulderW + 2, 107);
+                    ctx.lineTo(cx - shoulderW + 6, 60);
                     ctx.closePath();
                     ctx.fill();
 
                     ctx.beginPath();
-                    ctx.moveTo(cx + shoulderSpread, 52);
-                    ctx.quadraticCurveTo(cx + shoulderSpread + 6, 59, cx + shoulderSpread + 5, 75);
-                    ctx.lineTo(cx + shoulderSpread + 5 + armWidth, 99);
-                    ctx.lineTo(cx + shoulderSpread + 5.5 + armWidth, 106);
-                    ctx.quadraticCurveTo(cx + shoulderSpread + 3, 109, cx + shoulderSpread + 1, 106);
-                    ctx.lineTo(cx + shoulderSpread + 1.5, 97);
-                    ctx.lineTo(cx + shoulderSpread - 1, 74);
+                    ctx.moveTo(cx + shoulderW, 56);
+                    ctx.lineTo(cx + shoulderW + 10, 105);
+                    ctx.lineTo(cx + shoulderW - 2, 107);
+                    ctx.lineTo(cx + shoulderW - 6, 60);
                     ctx.closePath();
                     ctx.fill();
-
-                    if (equipped.armor) {
-                        ctx.fillStyle = "#64748b";
-                        ctx.beginPath();
-                        ctx.arc(cx - shoulderSpread, 55, 6 + muscleTier * 0.5, Math.PI * 0.8, Math.PI * 2.1);
-                        ctx.fill();
-                        ctx.beginPath();
-                        ctx.arc(cx + shoulderSpread, 55, 6 + muscleTier * 0.5, Math.PI * 0.9, Math.PI * 2.2);
-                        ctx.fill();
-                    }
                 }
             },
 
-            drawHelmet(ctx, cx, topY) {
-                ctx.fillStyle = "#94a3b8";
-                ctx.beginPath();
-                ctx.arc(cx, topY + 11, 13, Math.PI, 0);
-                ctx.lineTo(cx + 13, topY + 20);
-                ctx.lineTo(cx + 9.5, topY + 20);
-                ctx.lineTo(cx + 8.5, topY + 12);
-                ctx.lineTo(cx - 8.5, topY + 12);
-                ctx.lineTo(cx - 9.5, topY + 20);
-                ctx.lineTo(cx - 13, topY + 20);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = "#f59e0b";
-                ctx.fillRect(cx - 2.5, topY - 5, 5, 11);
-                ctx.fillRect(cx - 13, topY + 10, 26, 2.5);
-            },
-
-            drawArmor(ctx, cx, topY, bottomY, isFemale) {
-                const topW = isFemale ? 14 : 22;
-                const botW = isFemale ? 12 : 18;
-
-                ctx.fillStyle = "#64748b";
-                ctx.beginPath();
-                ctx.moveTo(cx - topW, topY);
-                ctx.lineTo(cx + topW, topY);
-                ctx.lineTo(cx + botW, bottomY);
-                ctx.lineTo(cx - botW, bottomY);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = "#94a3b8";
-                ctx.beginPath();
-                ctx.moveTo(cx - topW + 3, topY + 4);
-                ctx.lineTo(cx + topW - 3, topY + 4);
-                ctx.lineTo(cx + botW - 4, topY + 22);
-                ctx.lineTo(cx - botW + 4, topY + 22);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = "#f59e0b";
-                ctx.beginPath();
-                ctx.arc(cx, topY + 14, 3.5, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillRect(cx - botW, bottomY - 4.5, botW * 2, 4.5);
-            },
-
-            drawBoots(ctx, cx, topY, bottomY, isFemale) {
-                const offset = isFemale ? 8.5 : 11;
-                const w = isFemale ? 9.5 : 12;
-
-                ctx.fillStyle = "#475569";
-                ctx.fillRect(cx - offset - w / 2, topY, w, bottomY - topY);
-                ctx.fillRect(cx + offset - w / 2, topY, w, bottomY - topY);
-
-                ctx.fillStyle = "#f59e0b";
-                ctx.fillRect(cx - offset - w / 2, topY, w, 3);
-                ctx.fillRect(cx + offset - w / 2, topY, w, 3);
-            },
-
-            drawBodybuilderArms(ctx, cx, skin, skinShadow, shoulderY, thickness, hasArmor) {
-                const spread = thickness > 8 ? 25 : 16;
-
-                ctx.strokeStyle = skin;
-                ctx.lineWidth = thickness;
-                ctx.beginPath();
-                ctx.moveTo(cx - spread, shoulderY + 3);
-                ctx.lineTo(cx - spread - 14, shoulderY + 1.5);
-                ctx.lineTo(cx - spread - 12, shoulderY - 17);
-                ctx.stroke();
-
-                ctx.fillStyle = skinShadow;
-                ctx.beginPath();
-                ctx.arc(cx - spread - 12, shoulderY - 19, thickness * 0.65, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.beginPath();
-                ctx.moveTo(cx + spread, shoulderY + 3);
-                ctx.lineTo(cx + spread + 14, shoulderY + 1.5);
-                ctx.lineTo(cx + spread + 12, shoulderY - 17);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.arc(cx + spread + 12, shoulderY - 19, thickness * 0.65, 0, Math.PI * 2);
-                ctx.fill();
-
-                if (hasArmor) {
-                    ctx.fillStyle = "#64748b";
-                    ctx.beginPath();
-                    ctx.arc(cx - spread, shoulderY + 1.5, thickness * 0.85, 0, Math.PI * 2);
-                    ctx.arc(cx + spread, shoulderY + 1.5, thickness * 0.85, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-        };
-
-        // 4. ГОЛОВНИЙ ДОДАТОК (App Controller)
-        const App = {
-            userLevel: "Новачок",
-            userGender: "",
-            userXP: 350,
-            userStreak: 1,
-            currentWorkoutExercises: [],
-            currentExerciseIndex: 0,
-            selectedCategoryForView: null,
-            selectedMachineIndices: new Set(),
-            todayPoints: {},
-            equippedItems: {},
-            unlockedAchievements: {},
-            authMode: "signup", // 'signup' (реєстрація з паролем + OTP) або 'otp' (вхід лише за поштою + OTP)
-            pendingAuthEmail: "",
-            currentUser: null,
-
-            async init() {
-                GymData.shopItems.forEach(item => {
-                    this.equippedItems[item.id] = false;
-                });
-
-                const savedEquipped = localStorage.getItem("fitquest_equipped");
-                if (savedEquipped) {
-                    try {
-                        this.equippedItems = JSON.parse(savedEquipped);
-                    } catch(e){}
-                }
-
-                const savedAchievements = localStorage.getItem("fitquest_unlocked_achievements");
-                if (savedAchievements) {
-                    try {
-                        this.unlockedAchievements = JSON.parse(savedAchievements);
-                    } catch(e){}
-                }
-
-                this.todayPoints = StorageManager.loadTodayPoints();
-                this.renderTodayRatingChart();
-                this.renderHomeCategories();
-                this.renderShop();
-                this.renderAchievements();
-                
-                for (let i = 0; i < 5; i++) {
-                    this.selectedMachineIndices.add(i);
-                }
-
-                const savedXP = localStorage.getItem("fitquest_xp");
-                if (savedXP) {
-                    this.userXP = parseInt(savedXP);
-                    document.getElementById('xp-counter').innerText = this.userXP;
-                }
-
-                this.checkAndUpdateCalendarStreak();
-
-                const savedGender = localStorage.getItem("fitquest_gender");
-                if (savedGender) {
-                    this.userGender = savedGender;
-                    document.getElementById('char-gender-display').innerText = `Персонаж: ${savedGender}`;
-                }
-
-                CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
-
-                await this.initAuth();
-            },
-
-            async initAuth() {
-                supabaseClient.auth.onAuthStateChange((event, session) => {
-                    this.handleSessionChange(session, event === 'SIGNED_IN');
-                });
-
-                const { data } = await supabaseClient.auth.getSession();
-                this.handleSessionChange(data?.session || null, false);
-            },
-
-            handleSessionChange(session, showWelcomeToast = false) {
-                const user = session?.user || null;
-                this.currentUser = user;
-
-                const authModal = document.getElementById('auth-modal');
-                const badge = document.getElementById('user-auth-badge');
-                const emailLabel = document.getElementById('user-email-label');
-                const openAuthBtn = document.getElementById('open-auth-btn');
-
-                if (user) {
-                    authModal.classList.add('hidden');
-                    openAuthBtn.classList.add('hidden');
-                    badge.classList.remove('hidden');
-                    badge.classList.add('flex');
-                    emailLabel.innerText = user.email || user.user_metadata?.full_name || "Гравець";
-
-                    this.switchTab('home');
-
-                    if (!this.userGender) {
-                        document.getElementById('level-modal').classList.remove('hidden');
-                    }
-
-                    if (showWelcomeToast) {
-                        this.showAchievementToast("Вхід виконано!", `Вітаємо у FitQuest RPG, ${user.email || "герою"}!`);
-                    }
-                } else {
-                    badge.classList.add('hidden');
-                    badge.classList.remove('flex');
-                    openAuthBtn.classList.remove('hidden');
-                    authModal.classList.remove('hidden');
-                }
-            },
-
-            openAuthModal() {
-                this.setAuthStatus("");
-                document.getElementById('auth-modal').classList.remove('hidden');
-            },
-
-            setAuthMode(mode) {
-                this.authMode = mode;
-                const signupBtn = document.getElementById('auth-mode-signup');
-                const otpBtn = document.getElementById('auth-mode-otp');
-                const passGroup = document.getElementById('auth-password-group');
-
-                if (mode === 'signup') {
-                    signupBtn.className = "py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition";
-                    otpBtn.className = "py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition";
-                    passGroup.classList.remove('hidden');
-                } else {
-                    otpBtn.className = "py-2 rounded-lg bg-emerald-600 text-slate-950 cursor-pointer transition";
-                    signupBtn.className = "py-2 rounded-lg text-slate-400 hover:text-white cursor-pointer transition";
-                    passGroup.classList.add('hidden');
-                }
-                this.setAuthStatus("");
-            },
-
-            setAuthStatus(msg, isSuccess = false) {
-                const el = document.getElementById('auth-status-msg');
-                el.className = `text-xs text-center mt-3 min-h-[1.25rem] ${isSuccess ? 'text-emerald-400' : 'text-rose-400'}`;
-                el.innerText = msg;
-            },
-
-            backToEmailStep() {
-                document.getElementById('auth-otp-step').classList.add('hidden');
-                document.getElementById('auth-email-step').classList.remove('hidden');
-                this.setAuthStatus("");
-            },
-
-            async signInWithGoogle() {
-                this.setAuthStatus("Переходимо до Google...", true);
-                const { error } = await supabaseClient.auth.signInWithOAuth({
-                    provider: "google",
-                    options: {
-                        redirectTo: window.location.origin + window.location.pathname
-                    }
-                });
-
-                if (error) {
-                    this.setAuthStatus(`Помилка входу через Google: ${error.message}`);
-                }
-            },
-
-            async sendEmailCode() {
-                const email = document.getElementById('auth-email-input').value.trim();
-                const password = document.getElementById('auth-password-input').value;
-
-                if (!email) {
-                    this.setAuthStatus("Введи електронну пошту.");
-                    return;
-                }
-
-                this.setAuthStatus("Надсилаємо код підтвердження...", true);
-
-                if (this.authMode === 'signup') {
-                    if (!password || password.length < 6) {
-                        this.setAuthStatus("Введи пароль щонайменше з 6 символів.");
-                        return;
-                    }
-
-                    const { error } = await supabaseClient.auth.signUp({
-                        email,
-                        password
-                    });
-
-                    if (error) {
-                        this.setAuthStatus(`Помилка реєстрації: ${error.message}`);
-                        return;
-                    }
-                } else {
-                    const { error } = await supabaseClient.auth.signInWithOtp({
-                        email
-                    });
-
-                    if (error) {
-                        this.setAuthStatus(`Помилка надсилання коду: ${error.message}`);
-                        return;
-                    }
-                }
-
-                this.pendingAuthEmail = email;
-                document.getElementById('auth-otp-hint').innerText = `6-значний код надіслано на ${email}.`;
-                document.getElementById('auth-email-step').classList.add('hidden');
-                document.getElementById('auth-otp-step').classList.remove('hidden');
-                document.getElementById('auth-otp-input').focus();
-                this.setAuthStatus("Перевір пошту (та папку Спам) і введи 6-значний код.", true);
-            },
-
-            async verifyEmailOtp() {
-                const token = document.getElementById('auth-otp-input').value.trim();
-                const email = this.pendingAuthEmail || document.getElementById('auth-email-input').value.trim();
-
-                if (!email || !token || token.length < 6) {
-                    this.setAuthStatus("Введи коректний 6-значний код із листа.");
-                    return;
-                }
-
-                this.setAuthStatus("Перевіряємо код...", true);
-                const otpType = this.authMode === 'signup' ? 'signup' : 'email';
-
-                const { data, error } = await supabaseClient.auth.verifyOtp({
-                    email,
-                    token,
-                    type: otpType
-                });
-
-                if (error) {
-                    this.setAuthStatus(`Невірний або прострочений код: ${error.message}`);
-                    return;
-                }
-
-                if (data?.session) {
-                    this.handleSessionChange(data.session, true);
-                }
-            },
-
-            async signOut() {
-                await supabaseClient.auth.signOut();
-                this.handleSessionChange(null, false);
-            },
-
-            checkAndUpdateCalendarStreak() {
-                const todayStr = new Date().toISOString().slice(0, 10);
-                const lastActiveDate = localStorage.getItem("fitquest_last_active_date");
-                let streak = parseInt(localStorage.getItem("fitquest_streak") || "1");
-
-                if (!lastActiveDate) {
-                    localStorage.setItem("fitquest_last_active_date", todayStr);
-                    streak = 1;
-                } else {
-                    const lastDate = new Date(lastActiveDate);
-                    const currentDate = new Date(todayStr);
-                    const diffTime = currentDate - lastDate;
-                    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-                    if (diffDays === 1) {
-                        streak += 1;
-                        localStorage.setItem("fitquest_last_active_date", todayStr);
-                    } else if (diffDays > 1) {
-                        streak = 1;
-                        localStorage.setItem("fitquest_last_active_date", todayStr);
-                    }
-                }
-
-                this.userStreak = streak;
-                localStorage.setItem("fitquest_streak", streak);
-                document.getElementById('streak-counter').innerText = streak;
-            },
-
-            unlockAchievement(achId) {
-                if (!this.unlockedAchievements[achId]) {
-                    this.unlockedAchievements[achId] = true;
-                    localStorage.setItem("fitquest_unlocked_achievements", JSON.stringify(this.unlockedAchievements));
-                    
-                    const ach = GymData.achievementsData.find(a => a.id === achId);
-                    if (ach) {
-                        this.showAchievementToast(ach.title, ach.desc);
-                    }
-                    this.renderAchievements();
-                }
-            },
-
-            renderShop() {
-                const container = document.getElementById('shop-items-container');
-                const countEl = document.getElementById('shop-total-count');
-                if (countEl) countEl.innerText = GymData.shopItems.length;
-                if (!container) return;
-                container.innerHTML = "";
-
-                GymData.shopItems.forEach(item => {
-                    const isEquipped = this.equippedItems[item.id];
-                    const btnText = isEquipped ? 'Одягнено ✓' : 'Купити';
-                    const btnClass = isEquipped ? 'bg-slate-700 cursor-default text-slate-400' : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer text-slate-950 font-bold';
-                    const disabledAttr = isEquipped ? 'disabled' : '';
-
-                    container.innerHTML += `
-                        <div class="bg-slate-900 border border-slate-700 p-3.5 rounded-xl flex items-center justify-between">
-                            <div>
-                                <h4 class="font-bold text-sm text-amber-400">${item.name}</h4>
-                                <p class="text-xs text-slate-400 mt-0.5">${item.desc}</p>
-                                <p class="text-xs text-emerald-400 font-semibold mt-1">${item.cost} XP</p>
-                            </div>
-                            <button onclick="App.buyItem('${item.id}', ${item.cost})" id="btn-${item.id}" class="text-xs px-3.5 py-2 rounded-lg transition shrink-0 ml-2 ${btnClass}" ${disabledAttr}>${btnText}</button>
-                        </div>
-                    `;
-                });
-            },
-
-            showAchievementToast(title, desc) {
-                const container = document.getElementById('toast-container');
-                if (!container) return;
-
-                const toast = document.createElement('div');
-                toast.className = "pointer-events-auto bg-slate-800 border-2 border-emerald-500 text-slate-100 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 toast-animate";
-                toast.innerHTML = `
-                    <div class="text-3xl">🏆</div>
-                    <div class="flex flex-col flex-grow">
-                        <span class="text-xs text-emerald-400 font-bold uppercase tracking-wide">Сповіщення FitQuest</span>
-                        <span class="text-sm font-extrabold text-white">${title}</span>
-                        <span class="text-xs text-slate-400">${desc}</span>
-                    </div>
-                `;
-
-                container.appendChild(toast);
-                setTimeout(() => {
-                    toast.style.transition = "opacity 0.4s ease, transform 0.4s ease";
-                    toast.style.opacity = "0";
-                    toast.style.transform = "translateY(-20px)";
-                    setTimeout(() => toast.remove(), 400);
-                }, 4000);
-            },
-
-            setTrainingLevel(level) {
-                this.userLevel = level;
-                document.getElementById('level-modal').classList.add('hidden');
-            },
-
-            switchTab(tabId) {
-                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-                document.querySelectorAll('.nav-btn').forEach(el => {
-                    el.classList.remove('text-emerald-400');
-                    el.classList.add('text-slate-400');
-                });
-
-                const targetTab = document.getElementById('tab-' + tabId);
-                if (targetTab) targetTab.classList.remove('hidden');
-
-                const navBtn = document.getElementById('nav-' + tabId);
-                if (navBtn) {
-                    navBtn.classList.remove('text-slate-400');
-                    navBtn.classList.add('text-emerald-400');
-                }
-
-                if (tabId === 'home') {
-                    this.renderTodayRatingChart();
-                    this.renderHomeCategories();
-                } else if (tabId === 'achievements') {
-                    this.renderAchievements();
-                } else if (tabId === 'character') {
-                    CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
-                    if (!this.userGender) {
-                        document.getElementById('gender-modal').classList.remove('hidden');
-                    }
-                }
-            },
-
-            openGenderModal() {
-                document.getElementById('gender-modal').classList.remove('hidden');
-            },
-
-            setGender(gender) {
-                this.userGender = gender;
-                localStorage.setItem("fitquest_gender", gender);
-                document.getElementById('char-gender-display').innerText = `Персонаж: ${gender}`;
-                document.getElementById('gender-modal').classList.add('hidden');
-                CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
-            },
-
-            renderHomeCategories() {
-                const container = document.getElementById('home-categories-grid');
-                if (!container) return;
-                container.innerHTML = "";
-
-                GymData.categoriesList.forEach(cat => {
-                    const icon = GymData.categoryIcons[cat] || "🏋️";
-                    const count = GymData.gymDatabase.filter(item => item.category === cat).length;
-
-                    container.innerHTML += `
-                        <button onclick="App.openCategoryView('${cat}')" class="bg-slate-900 hover:bg-emerald-950/40 border border-slate-700 hover:border-emerald-500/50 p-4 rounded-xl text-left transition cursor-pointer flex items-center justify-between group">
-                            <div class="flex items-center gap-3">
-                                <span class="text-2xl">${icon}</span>
-                                <div>
-                                    <h4 class="font-bold text-sm text-slate-100 group-hover:text-emerald-400 transition">${cat}</h4>
-                                    <p class="text-xs text-slate-400 mt-0.5">${count} вправ</p>
-                                </div>
-                            </div>
-                            <span class="text-slate-500 group-hover:text-emerald-400 transition text-lg">➡️</span>
-                        </button>
-                    `;
-                });
-            },
-
-            openCategoryView(categoryName) {
-                this.selectedCategoryForView = categoryName;
-                document.getElementById('category-machines-title').innerText = `Тренажери: ${categoryName}`;
-
-                const container = document.getElementById('category-machines-list');
-                container.innerHTML = "";
-
-                const itemsInCategory = GymData.gymDatabase
-                    .map((item, originalIndex) => ({ ...item, originalIndex }))
-                    .filter(item => item.category === categoryName);
-
-                itemsInCategory.forEach(item => {
-                    const isChecked = this.selectedMachineIndices.has(item.originalIndex) ? "checked" : "";
-                    container.innerHTML += `
-                        <label class="flex items-start gap-3 bg-slate-800 hover:bg-slate-800/80 p-3.5 rounded-xl border border-slate-700 cursor-pointer transition">
-                            <input type="checkbox" onchange="App.toggleMachineSelection(${item.originalIndex}, this.checked)" class="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0" ${isChecked}>
-                            <div class="flex flex-col">
-                                <span class="text-sm font-semibold text-slate-100 leading-snug">${item.machine}</span>
-                                <span class="text-xs text-emerald-400 mt-0.5">${item.exercise} — <span class="text-slate-400">${item.desc}</span></span>
-                            </div>
-                        </label>
-                    `;
-                });
-
-                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-                document.getElementById('tab-category-machines').classList.remove('hidden');
-            },
-
-            toggleMachineSelection(index, isChecked) {
-                if (isChecked) {
-                    this.selectedMachineIndices.add(index);
-                } else {
-                    this.selectedMachineIndices.delete(index);
-                }
-            },
-
-            getSetsByLevel(category) {
-                if (category === "Мобільність") {
-                    return this.userLevel === "Новачок" ? "2 підходи x 30 сек" : this.userLevel === "Щось знаю" ? "3 підходи x 40 сек" : "3 підходи x 60 сек";
-                }
-                if (this.userLevel === "Новачок") return "3 підходи x 12-15 повторень";
-                if (this.userLevel === "Щось знаю") return "3-4 підходи x 10-12 повторень";
-                return "4-5 підходів x 8-12 повторень";
-            },
-
-            generateWorkoutPlan() {
-                if (this.selectedMachineIndices.size === 0) {
-                    this.showAchievementToast("Увага", "Оберіть хоча б один тренажер!");
-                    return;
-                }
-
-                const selectedIndices = Array.from(this.selectedMachineIndices);
-
-                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-                document.getElementById('tab-exercises').classList.remove('hidden');
-                document.getElementById('exercises-level-badge').innerText = this.userLevel;
-
-                this.currentWorkoutExercises = selectedIndices.map(idx => {
-                    const item = GymData.gymDatabase[idx];
-                    return {
-                        category: item.category,
-                        machine: item.machine,
-                        name: item.exercise,
-                        desc: item.desc,
-                        sets: this.getSetsByLevel(item.category),
-                        awarded: false
-                    };
-                });
-
-                const container = document.getElementById('exercises-list-container');
-                container.innerHTML = "";
-
-                this.currentWorkoutExercises.forEach((ex, idx) => {
-                    container.innerHTML += `
-                        <div class="bg-slate-800 border border-slate-700 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                                <div class="flex items-center gap-2 mb-1">
-                                    <span class="text-xs text-emerald-400 font-bold">Вправа #${idx + 1}</span>
-                                    <span class="text-[11px] bg-slate-900 text-slate-400 px-2 py-0.5 rounded border border-slate-700">${ex.category}</span>
-                                </div>
-                                <h4 class="font-bold text-base text-slate-100">${ex.name}</h4>
-                                <p class="text-xs text-slate-400 mt-0.5">${ex.desc} (${ex.machine})</p>
-                            </div>
-                            <div class="bg-slate-900 border border-slate-700 px-3 py-2 rounded-lg text-xs font-semibold text-emerald-300 shrink-0 self-start sm:self-center">
-                                ${ex.sets}
-                            </div>
-                        </div>
-                    `;
-                });
-            },
-
-            startActiveWorkout() {
-                if (this.currentWorkoutExercises.length === 0) return;
-                this.currentExerciseIndex = 0;
-
-                document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-                document.getElementById('tab-active-workout').classList.remove('hidden');
-                this.renderActiveExercise();
-            },
-
-            renderActiveExercise() {
-                const ex = this.currentWorkoutExercises[this.currentExerciseIndex];
-                const total = this.currentWorkoutExercises.length;
-
-                document.getElementById('workout-progress-counter').innerText = `Вправа ${this.currentExerciseIndex + 1} з ${total}`;
-                document.getElementById('workout-category-tag').innerText = `Категорія: ${ex.category}`;
-                document.getElementById('active-machine-name').innerText = ex.machine;
-                document.getElementById('active-exercise-name').innerText = ex.name;
-                document.getElementById('active-exercise-desc').innerText = ex.desc;
-                document.getElementById('active-exercise-sets').innerText = ex.sets;
-
-                const prevBtn = document.getElementById('prev-exercise-btn');
-                if (this.currentExerciseIndex === 0) {
-                    prevBtn.classList.add('hidden');
-                } else {
-                    prevBtn.classList.remove('hidden');
-                }
-
-                const nextBtn = document.getElementById('next-exercise-btn');
-                const bonusText = ex.awarded ? "" : " (+10 балів)";
-                if (this.currentExerciseIndex === total - 1) {
-                    nextBtn.innerText = `🏁 Завершити тренування${bonusText}`;
-                } else {
-                    nextBtn.innerText = `Далі${bonusText} ➡️`;
-                }
-
-                const noteKey = `fitquest_note_global_${this.currentExerciseIndex}`;
-                const savedNote = localStorage.getItem(noteKey) || "";
-                document.getElementById('exercise-note-input').value = savedNote;
-            },
-
-            saveCurrentNote() {
-                const noteText = document.getElementById('exercise-note-input').value;
-                const noteKey = `fitquest_note_global_${this.currentExerciseIndex}`;
-                localStorage.setItem(noteKey, noteText);
-            },
-
-            addPointsToCategory(category, points) {
-                if (!this.todayPoints.hasOwnProperty(category)) {
-                    this.todayPoints[category] = 0;
-                }
-                this.todayPoints[category] += points;
-                StorageManager.saveTodayPoints(this.todayPoints);
-                this.renderTodayRatingChart();
-            },
-
-            renderTodayRatingChart() {
-                const container = document.getElementById('today-rating-chart');
-                const totalEl = document.getElementById('today-total-points');
-                if (!container) return;
-
-                const totalPoints = Object.values(this.todayPoints).reduce((sum, val) => sum + val, 0);
-                if (totalEl) totalEl.innerText = totalPoints;
-
-                const sortedCategories = [...GymData.categoriesList].sort((a, b) => this.todayPoints[b] - this.todayPoints[a]);
-
-                container.innerHTML = "";
-                sortedCategories.forEach(cat => {
-                    const pts = this.todayPoints[cat] || 0;
-                    const percent = totalPoints > 0 ? Math.round((pts / totalPoints) * 100) : 0;
-                    const barColor = GymData.categoryColors[cat] || "bg-emerald-500";
-                    const icon = GymData.categoryIcons[cat] || "🏋️";
-
-                    container.innerHTML += `
-                        <div class="bg-slate-900/70 border border-slate-700/70 p-2.5 rounded-xl">
-                            <div class="flex justify-between items-center text-xs mb-1.5">
-                                <span class="font-semibold text-slate-200 flex items-center gap-1.5">
-                                    <span>${icon}</span> ${cat}
-                                </span>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[11px] text-slate-400">${pts} бал.</span>
-                                    <span class="font-extrabold text-emerald-400 w-9 text-right">${percent}%</span>
-                                </div>
-                            </div>
-                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                                <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${percent}%"></div>
-                            </div>
-                        </div>
-                    `;
-                });
-            },
-
-            renderAchievements() {
-                const container = document.getElementById('achievements-list');
-                const totalEl = document.getElementById('achievements-total');
-                if (totalEl) totalEl.innerText = GymData.achievementsData.length;
-
-                const unlockedList = [];
-                const lockedList = [];
-
-                GymData.achievementsData.forEach(ach => {
-                    const isUnlocked = !!this.unlockedAchievements[ach.id];
-                    if (isUnlocked) {
-                        unlockedList.push(ach);
-                    } else {
-                        lockedList.push(ach);
-                    }
-                });
-
-                document.getElementById('achievements-count').innerText = unlockedList.length;
-                container.innerHTML = "";
-
-                if (unlockedList.length > 0) {
-                    container.innerHTML += `<div class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2">✨ Відкриті досягнення (${unlockedList.length})</div>`;
-                    unlockedList.forEach(ach => {
-                        container.innerHTML += `
-                            <div class="bg-slate-800 border border-emerald-500/30 p-3.5 rounded-xl flex items-center justify-between shadow-md">
-                                <div>
-                                    <h4 class="font-bold text-sm text-slate-100">🏆 ${ach.id}. ${ach.title}</h4>
-                                    <p class="text-xs text-slate-400 mt-0.5">${ach.desc}</p>
-                                </div>
-                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0 ml-2">Відкрито ✓</span>
-                            </div>
-                        `;
-                    });
-                }
-
-                if (lockedList.length > 0) {
-                    const marginClass = unlockedList.length > 0 ? "mt-6" : "";
-                    container.innerHTML += `<div class="${marginClass} text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">🔒 У процесі (${lockedList.length})</div>`;
-                    lockedList.forEach(ach => {
-                        container.innerHTML += `
-                            <div class="bg-slate-800/60 border border-slate-700/80 p-3.5 rounded-xl flex items-center justify-between opacity-75">
-                                <div>
-                                    <h4 class="font-bold text-sm text-slate-300">${ach.id}. ${ach.title}</h4>
-                                    <p class="text-xs text-slate-500 mt-0.5">${ach.desc}</p>
-                                </div>
-                                <span class="text-xs px-2.5 py-1 rounded-full font-medium bg-slate-700 text-slate-400 shrink-0 ml-2">У процесі</span>
-                            </div>
-                        `;
-                    });
-                }
-            },
-
-            nextExercise() {
-                this.saveCurrentNote();
-
-                const currentEx = this.currentWorkoutExercises[this.currentExerciseIndex];
-                if (!currentEx.awarded) {
-                    currentEx.awarded = true;
-                    this.addPointsToCategory(currentEx.category, 10);
-                }
-
-                if (this.currentExerciseIndex < this.currentWorkoutExercises.length - 1) {
-                    this.currentExerciseIndex++;
-                    this.renderActiveExercise();
-                } else {
-                    const earnedPoints = this.currentWorkoutExercises.length * 10;
-                    this.userXP += 5;
-                    
-                    document.getElementById('xp-counter').innerText = this.userXP;
-                    localStorage.setItem("fitquest_xp", this.userXP);
-
-                    this.unlockAchievement(1);
-
-                    this.switchTab('home');
-                    this.showAchievementToast("Тренування завершено!", `+${earnedPoints} балів у рейтинг та +5 XP!`);
-                }
-            },
-
-            prevExercise() {
-                this.saveCurrentNote();
-                if (this.currentExerciseIndex > 0) {
-                    this.currentExerciseIndex--;
-                    this.renderActiveExercise();
-                }
-            },
-
-            buyItem(itemType, cost) {
-                if (this.equippedItems[itemType]) return;
-
-                if (this.userXP >= cost) {
-                    this.userXP -= cost;
-                    document.getElementById('xp-counter').innerText = this.userXP;
-                    localStorage.setItem("fitquest_xp", this.userXP);
-                    this.equippedItems[itemType] = true;
-                    localStorage.setItem("fitquest_equipped", JSON.stringify(this.equippedItems));
-
-                    if (itemType === 'poseBodybuilder') {
-                        document.getElementById('char-pose-display').innerText = 'Стійка: Культурист 💪';
-                    } else if (itemType === 'poseSuperhero') {
-                        document.getElementById('char-pose-display').innerText = 'Стійка: Супергерой 🦸';
-                    } else if (itemType === 'poseLegend') {
-                        document.getElementById('char-pose-display').innerText = 'Стійка: Легенда 🌟';
-                    } else if (itemType === 'poseZen') {
-                        document.getElementById('char-pose-display').innerText = 'Стійка: Дзен-майстер 🧘‍♂️';
-                    }
-
-                    this.unlockAchievement(4);
-
-                    CharacterRenderer.draw('pixel-character-canvas', this.userGender, this.equippedItems, this.userXP);
-                    this.renderShop();
-                } else {
-                    this.showAchievementToast("Недостатньо XP", "Заверши тренування, щоб заробити більше досвіду.");
-                }
-            }
-        };
-
-        window.onload = () => App.init();
-    </script>
-</body>
-</html>
+            drawFemale(ctx, cx, equipped, userXP) {
+                const skin = "#fbd2af";
+                const skinShadow = "#e3a878";
+                const hairColor = "#3d2d24";
+                const hairHighlight = "#5c4335";
+                const topWhite = "#f8fafc";
+                const topShadow = "#cbd5e1";
+                const shortsDark = "#0f172a";
+
+                const totalLevel = Math.floor(userXP / 50) + 1;
+                const visualLevel = Math.min(totalLevel, 100);
