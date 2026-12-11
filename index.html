@@ -3632,7 +3632,7 @@
                 for (const id of Object.keys(this.state.gymCards || {})) {
                     if (!candidateIds.includes(id)) candidateIds.push(id);
                 }
-
+ 
                 for (const gymId of candidateIds) {
                     const gym = GymData.gymsList.find(g => g.id === gymId);
                     if (!gym) continue;
